@@ -24,7 +24,7 @@ adhere init --shared org/repo    # rules, instructions, lint package, CI, and an
 adhere postinstall               # render .adhere/instructions/**/*.md into AGENTS.md
 adhere login                     # save a TypeSafe AI API key; TYPESAFE_API_KEY takes precedence
 adhere validate                  # rule wording, rules a linter could check, contradictions
-adhere rules create [idea]       # native rule, approved plugin, or rule file; org PR
+adhere rules create [idea]       # code rule (native/plugin/RULE.md/RULE.ts) or transcript rule; org PR
 adhere rules readme [org/repo]   # refresh a shared repo README's managed guide
 adhere lint                      # judge the working directory; exit 1 on an error finding
 adhere lint --limit 0            # compiler-free counts/cache plan; no budgeting
@@ -39,6 +39,7 @@ adhere lint --deny-warnings      # fail on warnings too
 adhere lint --type transcript < turn.txt  # judge text, such as an agent's turn, against the transcript rules
 adhere lint --type transcript --hook      # answer a Claude Code or Codex hook event read on stdin
 adhere hooks install             # interactively choose project or user scope and installed agents
+adhere transcripts import        # import past Claude Code, Codex, or omp turns into local history
 adhere list org/repo             # the rules in a GitHub repo's .adhere/rules/, with descriptions
 adhere install org/repo[/topic[/rule]][#ref] [--all]  # copy instructions and rules into .adhere/
 adhere skill [docs|setup|fix]    # print a skill
@@ -368,7 +369,8 @@ to only part of the repository, with `overrides` rather than copying it.
 ## Linter-checkable rules
 
 A convention a linter can decide exactly does not belong in a `RULE.md`.
-`adhere rules create` asks the coding agent for one of three routes:
+`adhere rules create` asks whether the rule judges code or an agent transcript
+(with the agent's suggestion first). For code rules, it chooses one of three routes:
 
 - **A native Oxlint rule.** The agent answers `linter` as a plain rule-id
   string, or null, and adhere checks it against its bundled Oxlint catalog at
@@ -401,7 +403,13 @@ A convention a linter can decide exactly does not belong in a `RULE.md`.
 - **An adhere rule**, for judgment, facts outside the file, or types. Its
   draft names the files it applies to with `include.names`.
 
-Whichever route it takes, the draft is trialled on real files before anything
+For transcript rules, it writes a `type: transcript` `RULE.md` directly: skipping
+Oxlint and file-context steps, pulling examples from kept violations and raw
+transcripts (offering to import from Claude Code, Codex, or omp if none exist),
+trialling against kept turns with the report saved in the private user store, and
+saving judged excerpts for future evals.
+
+Whichever code route it takes, the draft is trialled on real files before anything
 is written: the first 100 applicable files by default, the entire repo, or a
 number the user types, with the plan's known cost shown first. The authoring
 agent reads the saved report in `.adhere/trial/` and the source it names. After

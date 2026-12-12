@@ -35,6 +35,8 @@ describe("cli", () => {
       "login",
       "logout",
       "skill",
+      "rules",
+      "transcripts",
     ]) {
       expect(subcommands).toMatch(new RegExp(`^  ${name} `, "m"));
     }

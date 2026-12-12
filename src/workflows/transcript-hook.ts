@@ -5,12 +5,20 @@ import { sha256 } from "#services/AuditCache.ts";
 import { failing } from "#workflows/audit.ts";
 import { renderJson, renderMarkdown, renderOptionsOf } from "#workflows/format.ts";
 import {
+  formatAssistant,
+  formatPrompt,
+  formatToolCall,
   judgeTranscript,
   linesOf,
   type TranscriptResult,
   windowsOf,
 } from "#workflows/transcript.ts";
-import { projectTemp, saveRun } from "#workflows/transcript-runs.ts";
+import {
+  isRunId,
+  projectStore,
+  projectTemp,
+  saveTranscriptRun,
+} from "#workflows/transcript-runs.ts";
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 
 /**
@@ -48,19 +56,6 @@ export class HookUnreadable extends Schema.TaggedError<HookUnreadable>()("HookUn
  * 2,500 tokens of a hook's answer, and Claude Code cuts it at 10,000 characters.
  */
 const REASON_LIMIT = 7_500;
-
-/** `text` cut in the middle to about `tokens` tokens, by the 3 bytes a token the estimate counts. */
-const cut = (text: string, tokens: number): string => {
-  const bytes = new TextEncoder().encode(text);
-  const half = Math.floor((tokens * 3) / 2);
-  if (bytes.length <= half * 2) return text;
-  // A character the cut splits in two decodes as U+FFFD.
-  const decoder = new TextDecoder();
-  return `${decoder.decode(bytes.subarray(0, half))}\n[… ${bytes.length - half * 2} bytes cut …]\n${decoder.decode(bytes.subarray(-half))}`;
-};
-
-const asText = (value: unknown): string =>
-  value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value, null, 2);
 
 const reasonOf = (
   found: TranscriptResult,
@@ -114,22 +109,44 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.resolve();
-  // User-wide hooks also fire in code-only projects. Don't retain a turn we can't judge.
   const rules = config.scopedRules ?? globalRuleSet(config.rules, root);
-  if (!rules.some(({ rule }) => typeOf(rule) === "transcript")) return;
+  const hasTranscriptRules = rules.some(({ rule }) => typeOf(rule) === "transcript");
   const project = yield* projectTemp(root);
+  const store = yield* projectStore(root);
   const key = yield* sha256(`${event.session_id}\u0000${event.agent_id ?? ""}`);
   const session = path.join(project, "sessions", key.slice(0, 16));
   const turn = path.join(session, "turn.txt");
   const promptFile = path.join(session, "prompt.txt");
+  const turnIdFile = path.join(session, "turn-id");
   const claims = path.join(session, "claims");
   const every = config.transcript.every;
   yield* fs.makeDirectory(claims, { recursive: true, mode: 0o700 });
   const append = (text: string) => fs.writeFileString(turn, text, { flag: "a", mode: 0o600 });
   const endTurn = Effect.all(
-    [fs.remove(turn, { force: true }), fs.remove(claims, { recursive: true, force: true })],
+    [
+      fs.remove(turn, { force: true }),
+      fs.remove(turnIdFile, { force: true }),
+      fs.remove(claims, { recursive: true, force: true }),
+    ],
     { discard: true },
   );
+  const currentTurnId = Effect.gen(function* () {
+    const existing = (yield* fs
+      .readFileString(turnIdFile)
+      .pipe(Effect.orElseSucceed(() => ""))).trim();
+    if (isRunId(existing)) return existing;
+    const created = `${new Date().toISOString().replaceAll(":", "-")}-${process.pid}`;
+    const staged = `${turnIdFile}.${process.pid}.tmp`;
+    yield* fs.writeFileString(staged, created, { mode: 0o600 });
+    yield* fs.link(staged, turnIdFile).pipe(
+      Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.void),
+      Effect.ensuring(fs.remove(staged, { force: true }).pipe(Effect.ignore)),
+    );
+    const settled = (yield* fs
+      .readFileString(turnIdFile)
+      .pipe(Effect.orElseSucceed(() => created))).trim();
+    return isRunId(settled) ? settled : created;
+  });
   const readIfThere = (file: string) =>
     Effect.flatMap(fs.exists(file), (there) =>
       there ? fs.readFileString(file) : Effect.succeed(""),
@@ -163,12 +180,19 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
       );
       if (mine.length === 0) return;
       const prompt = yield* readIfThere(promptFile);
+      const turnId = yield* currentTurnId;
       const result = yield* judgeTranscript(lines, mine, prompt);
       const options = renderOptionsOf(config, root);
-      const run = yield* saveRun(project, config.transcript.keep, {
-        "input.txt": text,
-        ...(prompt === "" ? {} : { "prompt.txt": prompt }),
-        "report.json": renderJson(result, options),
+      const run = yield* saveTranscriptRun(store, config.transcript.maxMb, {
+        id: turnId,
+        source: "hook",
+        hasViolation: result.findings.length > 0,
+        sessionId: event.session_id,
+        files: {
+          "input.txt": text,
+          ...(prompt === "" ? {} : { "prompt.txt": prompt }),
+          "report.json": renderJson(result, options),
+        },
       });
       const failed = failing(result.findings, denyWarnings);
       const found = { ...result, findings: failed };
@@ -194,7 +218,7 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
       const json = JSON.stringify(reply);
       yield* Console.log(json);
       if (run !== undefined) {
-        // A newer check may already have pruned this run, as `transcript.keep` asks.
+        // A newer check may already have pruned this raw run, as `transcript.maxMb` asks.
         yield* fs
           .writeFileString(path.join(run, "reply.json"), json, { mode: 0o600 })
           .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));
@@ -205,16 +229,26 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
     case "UserPromptSubmit": {
       // Claude Code adds what this event prints to the agent's context, so it prints nothing.
       yield* endTurn;
-      yield* fs.writeFileString(promptFile, cut(event.prompt ?? "", every / 4), { mode: 0o600 });
+      yield* currentTurnId;
+      yield* fs.writeFileString(promptFile, formatPrompt(event.prompt ?? "", every), {
+        mode: 0o600,
+      });
       return;
     }
     // Claude Code sends a call that failed, such as a test run that exits non-zero, as its own
     // event, with an error in place of a result; Codex sends it as PostToolUse.
     case "PostToolUse":
     case "PostToolUseFailure": {
+      yield* currentTurnId;
       yield* append(
-        `TOOL CALL ${event.tool_name ?? "unknown"}: ${cut(asText(event.tool_input), every / 4)}\nRESULT: ${cut(asText(event.tool_response ?? event.error), every / 4)}\n\n`,
+        formatToolCall(
+          event.tool_name ?? "unknown",
+          event.tool_input,
+          event.tool_response ?? event.error,
+          every,
+        ),
       );
+      if (!hasTranscriptRules) return;
       return yield* check(false);
     }
     case "Stop":
@@ -224,8 +258,25 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
       const acted = (yield* readIfThere(turn)).trim() !== "" || (yield* fs.exists(promptFile));
       if (event.stop_hook_active !== true && acted) {
         const said = event.last_assistant_message ?? "";
-        if (said.trim() !== "") yield* append(`ASSISTANT: ${cut(said, every / 4)}\n\n`);
-        yield* check(true);
+        if (said.trim() !== "") yield* append(formatAssistant(said, every));
+        if (hasTranscriptRules) {
+          yield* check(true);
+        } else {
+          const text = yield* readIfThere(turn);
+          const prompt = yield* readIfThere(promptFile);
+          if (text.trim() !== "") {
+            yield* saveTranscriptRun(store, config.transcript.maxMb, {
+              id: yield* currentTurnId,
+              source: "hook",
+              hasViolation: false,
+              sessionId: event.session_id,
+              files: {
+                "input.txt": text,
+                ...(prompt === "" ? {} : { "prompt.txt": prompt }),
+              },
+            });
+          }
+        }
       }
       return yield* endTurn;
     }

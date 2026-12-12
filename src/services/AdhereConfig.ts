@@ -158,6 +158,7 @@ export const AdhereConfigLive = (flags: Flags) =>
             : yield* loadAdhereRuleSet(cwd);
       if (
         !flags.hook &&
+        !flags.transcript &&
         configFile === undefined &&
         !projectEntries.length &&
         !personal.length &&

@@ -39,6 +39,8 @@ const run = (overrides: Partial<TrialRun> = {}): TrialRun => ({
 });
 
 const shape = {
+  type: "code",
+  typeReason: "It judges source files.",
   format: "markdown",
   reads: ["dependents"],
   typeAware: false,
@@ -106,6 +108,31 @@ console.log(
     cancelledStatus: trialStatus({ _tag: "Cancelled", draft: "text", reason: "no" } as const),
     acceptedStatus: trialStatus(accepted),
     evidence: trialEvidence(run({ findings: [{ rule: "r", file: "src/a.ts" }] }), reviews),
+    transcriptStatus: trialStatus({
+      _tag: "Accepted",
+      draft: "text",
+      run: run({
+        unit: "transcripts",
+        scope: { kind: "all" },
+        selectedFiles: ["violations/t1/input.txt"],
+        files: 1,
+        findings: [{ rule: "agent/no-skips", file: "violations/t1/input.txt" }],
+      }),
+      reviews: [],
+    } as const),
+    transcriptEvidence: trialEvidence(
+      run({
+        unit: "transcripts",
+        scope: { kind: "all" },
+        selectedFiles: ["violations/t1/input.txt"],
+        files: 1,
+        judged: 1,
+        cached: 0,
+        inspectReportPath: "trial/agent%2Fno-skips.json",
+        findings: [{ rule: "agent/no-skips", file: "violations/t1/input.txt" }],
+      }),
+      [{ where: "violations/t1/input.txt:1", verdict: "correct", excerpt: "it.skip" }],
+    ),
     adherePrompt: adhereRevisionPrompt(
       "No console",
       "style/no-console",

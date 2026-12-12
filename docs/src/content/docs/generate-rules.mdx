@@ -28,7 +28,9 @@ Both answers are saved to `~/.config/adhere/settings.json`, or under
 `$XDG_CONFIG_HOME` when that is set. Run with `--setup` to change them, or pass
 `--agent` to use another agent for one run.
 
-Then the agent reads your idea and tells you:
+Then the agent reads your idea and suggests whether the rule judges **code** or
+an **agent transcript**, and you confirm or switch it. For a code rule, it also
+tells you:
 
 - whether a rule in adhere's Oxlint catalog already checks it
 - whether the rule belongs to this project or the shared repo
@@ -36,14 +38,19 @@ Then the agent reads your idea and tells you:
 - what kind of rule it should be (see [below](#what-kind-of-rule))
 - what context Jev needs to judge it, declared on the rule as `reads`
 
-### Judge real code
+### Judge real examples
 
-The agent finds code in your repo that might break the rule. Each excerpt shows
+For a code rule, the agent finds code in your repo that might break the rule.
+For a transcript rule, it reads your kept transcript history (offering to
+[import past Claude Code, Codex, and omp sessions](/adhere/checking-transcripts/#privacy-and-history)
+if none are kept yet), prioritizing past violations first. Each excerpt shows
 three lines either side, with the agent's call and its reason. You say whether
 it breaks the rule.
 
-The draft's examples come from the code you judged. If the agent finds none, it
-writes its own.
+The draft's examples come from the excerpts you judged. If none are available,
+the agent writes its own. For transcript rules, every excerpt and trial verdict
+you judge is also saved as a labeled eval case (in your user folder by default,
+or `.adhere/excerpts/` when opted in via config).
 
 ### Trial the draft
 

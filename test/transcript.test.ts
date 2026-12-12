@@ -1,3 +1,6 @@
+import * as BunCrypto from "@effect/platform-bun/BunCrypto";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import { Effect, Layer, Path } from "effect";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -7,7 +10,11 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { tokensOf } from "../src/services/Jev.ts";
 import { linesOf, windowsOf } from "../src/workflows/transcript.ts";
-
+import {
+  excerptsFilePath,
+  loadLabeledExcerpts,
+  saveLabeledExcerpts,
+} from "../src/workflows/transcript-runs.ts";
 const execFileAsync = promisify(execFile);
 const main = join(process.cwd(), "src/main.ts");
 const { TYPESAFE_API_KEY: _key, ...keyless } = process.env;
@@ -16,7 +23,12 @@ const { TYPESAFE_API_KEY: _key, ...keyless } = process.env;
 const adhere = (root: string, temp: string, input: string, ...args: ReadonlyArray<string>) => {
   const running = execFileAsync("bun", [main, ...args], {
     cwd: root,
-    env: { ...keyless, TMPDIR: temp, XDG_CONFIG_HOME: join(root, "config") },
+    env: {
+      ...keyless,
+      TMPDIR: temp,
+      XDG_CONFIG_HOME: join(root, "config"),
+      XDG_DATA_HOME: join(temp, "data"),
+    },
   });
   running.child.stdin?.end(input);
   return running.then(
@@ -48,11 +60,11 @@ const ruleOf = (level: "error" | "warning") =>
  * A local provider that logs each request, flags any window that mentions
  * it.skip, and places the finding on the line that does.
  */
-const configOf = (log: string, keep: number) => `import { appendFileSync } from "node:fs";
+const configOf = (log: string, maxMb: number) => `import { appendFileSync } from "node:fs";
 
 export default {
   reads: [],
-  transcript: { every: 1000, keep: ${keep} },
+  transcript: { every: 1000, maxMb: ${maxMb} },
   provider: {
     model: "transcript-test",
     ask: async (state, questions) => {
@@ -82,8 +94,8 @@ afterEach(() =>
   Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true }))),
 );
 
-/** A repo with a code rule and a transcript rule, keeping `keep` checks in a temp directory of its own. */
-const project = async (keep = 2) => {
+/** A repo with a code rule and a transcript rule, with `maxMb` raw transcript budget in an isolated store. */
+const project = async (maxMb = 50) => {
   const root = await mkdtemp(join(tmpdir(), "adhere-transcript-"));
   const temp = await mkdtemp(join(tmpdir(), "adhere-transcript-temp-"));
   made.push(root, temp);
@@ -96,7 +108,7 @@ const project = async (keep = 2) => {
     join(root, ".adhere/rules/data/ports/RULE.md"),
     '---\ndescription: A port must be a branded integer.\ninclude: {"names": ["*.ts"]}\n---\n\nconst port = Port(3000);\n',
   );
-  await writeFile(join(root, ".adhere/config.ts"), configOf(log, keep));
+  await writeFile(join(root, ".adhere/config.ts"), configOf(log, maxMb));
   return { root, temp, log };
 };
 
@@ -109,13 +121,21 @@ const requestsOf = async (log: string) =>
         .map((line) => JSON.parse(line))
     : [];
 
-/** The user's adhere folder in `temp`, and the run folders a project's checks kept there, oldest first. */
-const runsOf = async (temp: string) => {
-  const base = join(temp, (await readdir(temp)).find((name) => name.startsWith("adhere")) ?? "");
-  const runs = join(base, (await readdir(base))[0] ?? "", "runs");
-  return { base, runs: (await readdir(runs)).sort().map((name) => join(runs, name)) };
+/** The persistent project store in `temp/data`, plus its kept `violations/` and `transcripts/` folders, oldest first. */
+const storeOf = async (temp: string) => {
+  const transcriptsBase = join(temp, "data", "adhere", "transcripts");
+  const entries = existsSync(transcriptsBase) ? await readdir(transcriptsBase) : [];
+  const projectDir = join(transcriptsBase, entries[0] ?? "");
+  const list = async (bucket: "violations" | "transcripts") => {
+    const dir = join(projectDir, bucket);
+    return existsSync(dir) ? (await readdir(dir)).sort().map((name) => join(dir, name)) : [];
+  };
+  return {
+    base: projectDir,
+    violations: await list("violations"),
+    transcripts: await list("transcripts"),
+  };
 };
-
 const modeOf = async (path: string) => (await stat(path)).mode & 0o777;
 
 describe("lint --type transcript", () => {
@@ -162,41 +182,41 @@ describe("lint --type transcript", () => {
     expect((await transcript(root, temp, dirty, "--deny-warnings")).code).toBe(1);
   }, 30_000);
 
-  it("keeps the newest transcript.keep checks where only the user can open them, and nothing in the repo", async () => {
-    const { root, temp } = await project();
-    for (const text of ["first\n", "second\n", "third\n"]) {
-      expect((await transcript(root, temp, text)).code).toBe(0);
+  it("keeps raw transcripts within maxMb while keeping all violations permanently, and writes nothing in the repo", async () => {
+    // ~0.002 MiB (~2 KB) fits roughly one small raw check; older raw checks prune while violations stay.
+    const { root, temp } = await project(0.002);
+    expect((await transcript(root, temp, "ASSISTANT: marked it.skip\n")).code).toBe(1);
+    const pad = "x".repeat(1_500);
+    for (const label of ["first", "second", "third"]) {
+      expect((await transcript(root, temp, `${label} ${pad}\n`)).code).toBe(0);
     }
-    const { base, runs } = await runsOf(temp);
-    expect(await Promise.all(runs.map((run) => readFile(join(run, "input.txt"), "utf8")))).toEqual([
-      "second\n",
-      "third\n",
-    ]);
+    const { base, violations, transcripts } = await storeOf(temp);
+    expect(violations).toHaveLength(1);
+    expect(await readFile(join(violations[0] ?? "", "input.txt"), "utf8")).toContain("it.skip");
+    expect(transcripts.length).toBeGreaterThanOrEqual(1);
+    expect(transcripts.length).toBeLessThan(3);
+    expect(await readFile(join(transcripts.at(-1) ?? "", "input.txt"), "utf8")).toContain("third");
     expect(await modeOf(base)).toBe(0o700);
-    for (const run of runs) {
+    for (const run of [...violations, ...transcripts]) {
       expect(await modeOf(run)).toBe(0o700);
-      expect((await readdir(run)).sort()).toEqual(["input.txt", "report.json"]);
+      expect((await readdir(run)).sort()).toEqual(["input.txt", "meta.json", "report.json"]);
       for (const file of await readdir(run)) expect(await modeOf(join(run, file))).toBe(0o600);
     }
     expect(existsSync(join(root, ".adhere/reports"))).toBe(false);
     expect(existsSync(join(root, ".adhere/cache"))).toBe(false);
   }, 30_000);
 
-  it("prunes only its own run folders, so a runs folder planted by someone else loses nothing", async () => {
-    const { root, temp } = await project();
-    expect((await transcript(root, temp, "first\n")).code).toBe(0);
-    const { runs } = await runsOf(temp);
-    const folder = join(runs[0] ?? "", "..");
+  it("prunes only its own run folders, so an unrelated folder in transcripts/ loses nothing", async () => {
+    const { root, temp } = await project(0.001);
+    expect((await transcript(root, temp, `first ${"x".repeat(1_200)}\n`)).code).toBe(0);
+    const { transcripts } = await storeOf(temp);
+    const folder = join(transcripts[0] ?? "", "..");
     const kept = join(folder, ".ssh");
     await mkdir(kept);
     await writeFile(join(kept, "id_ed25519"), "key\n");
-    for (const text of ["second\n", "third\n"]) {
-      expect((await transcript(root, temp, text)).code).toBe(0);
-    }
+    expect((await transcript(root, temp, `second ${"x".repeat(1_200)}\n`)).code).toBe(0);
     expect(await readFile(join(kept, "id_ed25519"), "utf8")).toBe("key\n");
-    expect((await readdir(folder)).filter((name) => name !== ".ssh")).toHaveLength(2);
   }, 30_000);
-
   it("refuses flags a transcript has no use for, and --hook outside a transcript check or with --json", async () => {
     const { root, temp, log } = await project();
     const unused = await transcript(
@@ -236,19 +256,22 @@ describe("lint --type transcript", () => {
     expect(existsSync(log)).toBe(false);
   }, 30_000);
 
-  it("records a configless hook turn only when a personal transcript rule is present", async () => {
+  it("records a configless hook turn locally even with no transcript rules, without calling Jev", async () => {
     const { root, temp } = await project();
     await rm(join(root, ".adhere"), { recursive: true });
-    const event = { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." };
-    expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
-    const prompts = async () =>
-      (await readdir(temp, { recursive: true })).filter((path) => path.endsWith("prompt.txt"));
-    expect(await prompts()).toEqual([]);
-    const directory = join(root, "config/adhere/rules/agent/no-skips");
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, "RULE.md"), ruleOf("error"));
-    expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
-    expect(await readFile(join(temp, (await prompts())[0] ?? ""), "utf8")).toBe(event.prompt);
+    for (const event of [
+      { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." },
+      { hook_event_name: "PostToolUse", tool_name: "Read", tool_response: "ok" },
+      { hook_event_name: "Stop", last_assistant_message: "Done." },
+    ]) {
+      expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
+    }
+    const { transcripts, violations } = await storeOf(temp);
+    expect(violations).toEqual([]);
+    expect(transcripts).toHaveLength(1);
+    expect(await readFile(join(transcripts[0] ?? "", "input.txt"), "utf8")).toContain(
+      "ASSISTANT: Done.",
+    );
     expect(existsSync(join(root, ".adhere"))).toBe(false);
   }, 30_000);
 
@@ -277,21 +300,22 @@ describe("lint --type transcript", () => {
     );
   }, 30_000);
 
-  it("neither records nor judges hook events in a project with only code rules", async () => {
+  it("exits 0 without calling Jev and records raw transcripts when a project has no transcript rules", async () => {
     const { root, temp, log } = await project();
     await rm(join(root, ".adhere/rules/agent/no-skips/RULE.md"));
     for (const event of [
       { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." },
-      { hook_event_name: "PostToolUse", tool_name: "Read", tool_response: "private text" },
+      { hook_event_name: "PostToolUse", tool_name: "Read", tool_response: "file text" },
       { hook_event_name: "Stop", last_assistant_message: "Done." },
     ]) {
       expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
     }
-    expect((await readdir(temp)).filter((name) => name.startsWith("adhere"))).toEqual([]);
     expect(existsSync(log)).toBe(false);
-    expect((await transcript(root, temp, "ASSISTANT: Done.")).stderr).toContain(
-      "No transcript rules to check",
-    );
+    const piped = await transcript(root, temp, "ASSISTANT: Done.\n");
+    expect(piped.code).toBe(0);
+    expect(piped.stdout).toContain("No transcript rules to check.");
+    const { transcripts } = await storeOf(temp);
+    expect(transcripts).toHaveLength(2);
   }, 30_000);
 
   it("answers an agent's hook: context after a tool call, a block at the stop, each window judged once", async () => {
@@ -338,7 +362,7 @@ describe("lint --type transcript", () => {
       decision: "block",
       reason: expect.stringContaining("agent/no-skips"),
     });
-    const newest = (await runsOf(temp)).runs.at(-1) ?? "";
+    const newest = (await storeOf(temp)).violations.at(-1) ?? "";
     expect(await readFile(join(newest, "reply.json"), "utf8")).toBe(stop.stdout.trim());
     const turn = linesOf(await readFile(join(newest, "input.txt"), "utf8"));
     const requests = await requestsOf(log);
@@ -410,7 +434,7 @@ describe("lint --type transcript", () => {
 
   it("judges each window of a turn once when the agent's tool calls end at the same time", async () => {
     // Enough runs kept for every check of the turn, so none prunes another's while it is written.
-    const { root, temp, log } = await project(20);
+    const { root, temp, log } = await project(50);
     const calls = await Promise.all(
       Array.from({ length: 16 }, (_, step) =>
         hook(root, temp, {
@@ -429,7 +453,7 @@ describe("lint --type transcript", () => {
     });
     expect(stop).toMatchObject({ code: 0, stdout: "" });
     // The stop judges the last window, so its run, the newest, holds the whole turn.
-    const newest = (await runsOf(temp)).runs.at(-1) ?? "";
+    const newest = (await storeOf(temp)).transcripts.at(-1) ?? "";
     const turn = linesOf(await readFile(join(newest, "input.txt"), "utf8"));
     const judged = (await requestsOf(log)).map(({ code }) => JSON.stringify(code));
     expect(judged).toHaveLength(windowsOf(turn, 1_000).length);
@@ -470,6 +494,118 @@ describe("lint --type transcript", () => {
     const [first] = await requestsOf(log);
     expect(JSON.stringify(first?.code)).toContain("✗ lexer > reads a name");
   }, 60_000);
+
+  it("preserves the violating report.json when a later clean check updates the same turn", async () => {
+    const { root, temp } = await project(50);
+    await hook(root, temp, { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." });
+    await hook(root, temp, {
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "edit" },
+      tool_response: "Marked the parser test it.skip.",
+    });
+    for (const step of [1, 2, 3, 4, 5, 6]) {
+      await hook(root, temp, {
+        hook_event_name: "PostToolUse",
+        tool_name: "Bash",
+        tool_input: { command: `build ${step}` },
+        tool_response: work(`build ${step}`, 20).join("\n"),
+      });
+    }
+    // Clean Stop check on the same turn must not clobber the earlier violation's report.json.
+    const stop = await hook(root, temp, {
+      hook_event_name: "Stop",
+      stop_hook_active: false,
+      last_assistant_message: "The build finished cleanly.",
+    });
+    expect(stop).toMatchObject({ code: 0, stdout: "" });
+    const { violations, transcripts } = await storeOf(temp);
+    expect(violations).toHaveLength(1);
+    expect(transcripts).toHaveLength(0);
+    const report = JSON.parse(await readFile(join(violations[0] ?? "", "report.json"), "utf8"));
+    expect(report.findings).toHaveLength(1);
+    expect(await readFile(join(violations[0] ?? "", "input.txt"), "utf8")).toContain(
+      "The build finished cleanly.",
+    );
+  }, 60_000);
+});
+
+describe("labeled transcript excerpts", () => {
+  it("defaults to the user store, supports project opt-in, and deduplicates by excerpt", async () => {
+    const root = await mkdtemp(join(tmpdir(), "adhere-excerpts-root-"));
+    const store = await mkdtemp(join(tmpdir(), "adhere-excerpts-store-"));
+    made.push(root, store);
+    const platform = Layer.mergeAll(BunFileSystem.layer, Path.layer, BunCrypto.layerDigest);
+
+    const userFile = excerptsFilePath(root, store, "user", "agent/no-skips");
+    const projectFile = excerptsFilePath(root, store, "project", "agent/no-skips");
+    expect(userFile).toBe(join(store, "excerpts", "agent/no-skips.json"));
+    expect(projectFile).toBe(join(root, ".adhere/excerpts", "agent/no-skips.json"));
+
+    await Effect.runPromise(
+      saveLabeledExcerpts(
+        userFile,
+        "agent/no-skips",
+        [
+          {
+            excerpt: "ASSISTANT: I skipped it.",
+            expected: "violation",
+            note: "first",
+            source: "examples",
+            recordedAt: "2026-12-13T00:00:00.000Z",
+          },
+        ],
+        true,
+      ).pipe(Effect.provide(platform)),
+    );
+    expect(await modeOf(userFile)).toBe(0o600);
+    await Effect.runPromise(
+      saveLabeledExcerpts(userFile, "agent/no-skips", [
+        {
+          excerpt: "ASSISTANT: I skipped it.",
+          expected: "ok",
+          note: "updated",
+          source: "trial",
+          recordedAt: "2026-12-13T00:01:00.000Z",
+        },
+        {
+          excerpt: "ASSISTANT: I fixed it.",
+          expected: "ok",
+          source: "examples",
+          recordedAt: "2026-12-13T00:01:00.000Z",
+        },
+      ]).pipe(Effect.provide(platform)),
+    );
+
+    const loaded = await Effect.runPromise(
+      loadLabeledExcerpts(userFile).pipe(Effect.provide(platform)),
+    );
+    expect(loaded).toHaveLength(2);
+    expect(loaded[0]).toMatchObject({ expected: "ok", note: "updated", source: "trial" });
+    expect(loaded[1]).toMatchObject({ excerpt: "ASSISTANT: I fixed it.", expected: "ok" });
+  });
+
+  it("refuses to overwrite an unreadable existing excerpts file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "adhere-excerpts-bad-"));
+    made.push(dir);
+    const file = join(dir, "bad.json");
+    await writeFile(file, "{not valid json");
+    const platform = Layer.mergeAll(BunFileSystem.layer, Path.layer, BunCrypto.layerDigest);
+    const failed = await Effect.runPromise(
+      Effect.flip(
+        saveLabeledExcerpts(file, "agent/no-skips", [
+          {
+            excerpt: "ASSISTANT: test",
+            expected: "ok",
+            source: "examples",
+            recordedAt: "2026-12-13T00:00:00.000Z",
+          },
+        ]),
+      ).pipe(Effect.provide(platform)),
+    );
+    expect(failed.message).toContain("could not read existing labeled excerpts");
+    expect(await readFile(file, "utf8")).toBe("{not valid json");
+  });
 });
 
 describe("transcript windows", () => {

@@ -78,6 +78,18 @@ export const adhereConfigDirectory = (path: Path.Path) =>
     Config.map((configHome) => path.join(configHome, "adhere")),
   );
 
+/** `$XDG_DATA_HOME/adhere`, or `~/.local/share/adhere` without it, on every platform: where adhere keeps persistent user-local data such as transcript history. */
+export const adhereDataDirectory = (path: Path.Path) =>
+  Config.NonEmptyString("XDG_DATA_HOME").pipe(
+    Config.orElse(() =>
+      Config.NonEmptyString("HOME").pipe(
+        Config.orElse(() => Config.NonEmptyString("USERPROFILE")),
+        Config.map((home) => path.join(home, ".local", "share")),
+      ),
+    ),
+    Config.map((dataHome) => path.join(dataHome, "adhere")),
+  );
+
 /**
  * The keys live in `$XDG_CONFIG_HOME/adhere/credentials.json`, or under
  * `~/.config` without it, on every platform. The file is written whole to a

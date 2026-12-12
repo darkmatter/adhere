@@ -15,6 +15,7 @@ import {
   type ResolvedConfig,
   resolveConfig,
   type Rule,
+  typeOf,
 } from "#config.ts";
 import {
   type AdhereTrialDraft,
@@ -29,6 +30,7 @@ import {
   type TrialRun,
   type TrialScope,
 } from "#create/oxlint-trial.ts";
+import { previewTranscriptTrial, runTranscriptTrial } from "#create/transcript-trial.ts";
 import { filtersNeedText, hasFilters, ruleAppliesTo } from "#filters.ts";
 import { parseRuleMarkdown } from "#markdown.ts";
 import { WalkUnavailable } from "#models/Audit.ts";
@@ -84,6 +86,8 @@ export interface TrialRunOptions extends TrialOptions {
   readonly services?: TrialServices;
   /** The checkout to trial, when it is not the working directory. */
   readonly root?: string;
+  /** Optional persistent transcript store override for tests. */
+  readonly store?: string;
 }
 
 const REPORT_DIRECTORY = ".adhere/trial";
@@ -392,7 +396,7 @@ export const previewTrial = (draft: TrialDraft, scope: TrialScope, options: Tria
           scope,
           options.files,
         );
-        return {
+        const preview: TrialPreview = {
           eligible: selected.eligible,
           selected: selected.paths.length,
           requests: 0,
@@ -400,11 +404,19 @@ export const previewTrial = (draft: TrialDraft, scope: TrialScope, options: Tria
           cached: 0,
           deferred: 0,
           skipped: 0,
-        } satisfies TrialPreview;
+        };
+        return preview;
       }
       const raw = yield* projectConfig(root);
       const rule = yield* draftRule(draft);
       const config = yield* draftConfig(root, raw, draft.id, rule);
+      if (typeOf(rule) === "transcript") {
+        return yield* previewTranscriptTrial(draft, rule, config, scope, {
+          root,
+          ...(options.store === undefined ? {} : { store: options.store }),
+          ...(options.files === undefined ? {} : { files: options.files }),
+        });
+      }
       const { walker, files } = yield* eligibleFiles(root, config);
       const applies = (file: SourceFile) => judgesFile(rule, file.test === true);
       const allowed = yield* allowedFiles(rule, walker, files.filter(applies), root);
@@ -496,7 +508,7 @@ export const runTrial = (draft: TrialDraft, scope: TrialScope, options: TrialRun
             notes,
           });
         }
-        return {
+        const result: TrialRun = {
           draft,
           scope,
           revision,
@@ -509,12 +521,22 @@ export const runTrial = (draft: TrialDraft, scope: TrialScope, options: TrialRun
           findings: run.findings,
           reportPath,
           notes,
-        } satisfies TrialRun;
+        };
+        return result;
       }
 
       const raw = yield* projectConfig(root);
       const rule = yield* draftRule(draft);
       const config = yield* draftConfig(root, raw, draft.id, rule);
+      if (typeOf(rule) === "transcript") {
+        return yield* runTranscriptTrial(draft, rule, config, scope, {
+          root,
+          ...(options.store === undefined ? {} : { store: options.store }),
+          ...(options.files === undefined ? {} : { files: options.files }),
+          ...(options.writeReport === undefined ? {} : { writeReport: options.writeReport }),
+          ...(options.services?.jev === undefined ? {} : { jev: options.services.jev }),
+        });
+      }
       const { walker, files } = yield* eligibleFiles(root, config);
       const applies = (file: SourceFile) => judgesFile(rule, file.test === true);
       const allowed = yield* allowedFiles(rule, walker, files.filter(applies), root);
