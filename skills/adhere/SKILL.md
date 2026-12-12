@@ -38,6 +38,7 @@ adhere lint --threshold 0.9      # report at another threshold from the cache; j
 adhere lint --deny-warnings      # fail on warnings too
 adhere lint --type transcript < turn.txt  # judge text, such as an agent's turn, against the transcript rules
 adhere lint --type transcript --hook      # answer a Claude Code or Codex hook event read on stdin
+adhere hooks install             # interactively choose project or user scope and installed agents
 adhere list org/repo             # the rules in a GitHub repo's .adhere/rules/, with descriptions
 adhere install org/repo[/topic[/rule]][#ref] [--all]  # copy instructions and rules into .adhere/
 adhere skill [docs|setup|fix]    # print a skill
@@ -70,6 +71,11 @@ directory defines one: other Markdown in `.adhere/`, such as
 `.adhere/instructions/`, is ignored. A `.adhere/rules/` in a subdirectory holds
 rules for that subtree only, and the most specific rule with an id wins.
 `cache/` and the config in `.adhere/` are not rules.
+
+Personal rules live in `~/.config/adhere/rules/<id>/` or, when set,
+`$XDG_CONFIG_HOME/adhere/rules/<id>/`. They apply in every project, including
+those without a config. Project rules win by id. Use `--both` with `lint`,
+`validate`, or `hooks install` to keep the personal version as `user/<id>`.
 
 ````md
 ---
@@ -182,6 +188,8 @@ an agent writes or runs, in `text` fences, written the way the hook writes a
 turn: `TOOL CALL <tool>: <input>`, `RESULT: <output>`, and
 `ASSISTANT: <message>`. It cannot have `tests`, `include`, `exclude`,
 `appliesTo`, `excludeIf`, `reads`, or `appendState`, which are about files.
+Only install hooks with explicit consent: prompts and tool output can contain
+secrets. User-wide hooks run TypeScript configs and rules even in untrusted checkouts.
 Hook setup, windows, and the history kept in the temp directory:
 https://dm.sh/adhere/checking-transcripts/.
 
@@ -191,8 +199,8 @@ like that.
 
 ## Config
 
-A config is optional when `.adhere/rules/` holds rules or `--preset` is given. It
-sits at `.adhere/config.ts`, `adhere.config.ts`, or `.adhere.config.ts`; keep
+A config is optional when personal rules, `.adhere/rules/` or `--preset` supply
+rules. It sits at `.adhere/config.ts`, `adhere.config.ts`, or `.adhere.config.ts`; keep
 one.
 
 ```ts
@@ -550,7 +558,8 @@ file. Name several rules with commas.
 
 ## Cache and API key
 
-Judgments are cached in `.adhere/cache/`, keyed by each file's normalized own code and
+Personal judgments stay under `$XDG_CACHE_HOME/adhere/` or `~/.cache/adhere/`.
+Project and preset judgments are cached in `.adhere/cache/`, keyed by each file's normalized own code and
 model/rule/matcher/hook-source fingerprints. Commit it: judging uses paid
 requests, and a committed cache gives the team and CI the same findings without
 paying again. Changed own code re-judges every rule for that file; an edited rule

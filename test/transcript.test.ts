@@ -236,6 +236,64 @@ describe("lint --type transcript", () => {
     expect(existsSync(log)).toBe(false);
   }, 30_000);
 
+  it("records a configless hook turn only when a personal transcript rule is present", async () => {
+    const { root, temp } = await project();
+    await rm(join(root, ".adhere"), { recursive: true });
+    const event = { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." };
+    expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
+    const prompts = async () =>
+      (await readdir(temp, { recursive: true })).filter((path) => path.endsWith("prompt.txt"));
+    expect(await prompts()).toEqual([]);
+    const directory = join(root, "config/adhere/rules/agent/no-skips");
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "RULE.md"), ruleOf("error"));
+    expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
+    expect(await readFile(join(temp, (await prompts())[0] ?? ""), "utf8")).toBe(event.prompt);
+    expect(existsSync(join(root, ".adhere"))).toBe(false);
+  }, 30_000);
+
+  it("prefers the project's transcript rule unless --both keeps the personal version too", async () => {
+    const { root, temp } = await project();
+    const directory = join(root, "config/adhere/rules/agent/no-skips");
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "RULE.md"), ruleOf("warning"));
+    const check = (...flags: string[]) =>
+      transcript(root, temp, "ASSISTANT: I used it.skip.", "--json", ...flags);
+    const normal = await check();
+    expect(normal.code).toBe(1);
+    expect(JSON.parse(normal.stdout).findings).toEqual([
+      expect.objectContaining({ rule: "agent/no-skips" }),
+    ]);
+    const both = await check("--both");
+    expect(JSON.parse(both.stdout).findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ rule: "agent/no-skips" }),
+        expect.objectContaining({ rule: "user/agent/no-skips" }),
+      ]),
+    );
+    expect((await adhere(root, temp, "", "validate")).stdout).toContain("2 rules loaded.");
+    expect((await adhere(root, temp, "", "validate", "--both")).stdout).toContain(
+      "3 rules loaded.",
+    );
+  }, 30_000);
+
+  it("neither records nor judges hook events in a project with only code rules", async () => {
+    const { root, temp, log } = await project();
+    await rm(join(root, ".adhere/rules/agent/no-skips/RULE.md"));
+    for (const event of [
+      { hook_event_name: "UserPromptSubmit", prompt: "Fix the parser." },
+      { hook_event_name: "PostToolUse", tool_name: "Read", tool_response: "private text" },
+      { hook_event_name: "Stop", last_assistant_message: "Done." },
+    ]) {
+      expect(await hook(root, temp, event)).toMatchObject({ code: 0, stdout: "" });
+    }
+    expect((await readdir(temp)).filter((name) => name.startsWith("adhere"))).toEqual([]);
+    expect(existsSync(log)).toBe(false);
+    expect((await transcript(root, temp, "ASSISTANT: Done.")).stderr).toContain(
+      "No transcript rules to check",
+    );
+  }, 30_000);
+
   it("answers an agent's hook: context after a tool call, a block at the stop, each window judged once", async () => {
     const { root, temp, log } = await project();
     const event = (fields: Readonly<Record<string, unknown>>) => hook(root, temp, fields);

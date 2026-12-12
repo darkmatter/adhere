@@ -19,13 +19,15 @@ import {
   applicableRules,
   globalRuleSet,
   loadAdhereRuleSet,
+  loadRuleDirectory,
   materializeRules,
   type RuleSet,
   shownId,
   withOverrides,
 } from "#rules.ts";
+import { adhereConfigDirectory } from "#services/Credentials.ts";
 import { workspaceDependentsOf, workspacePackagesOf } from "#workspaces.ts";
-import { Context, Effect, FileSystem, Layer, Path, Record } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Record } from "effect";
 
 export class AdhereConfig extends Context.Service<AdhereConfig, ResolvedConfig>()(
   "@drkmttr/adhere/services/AdhereConfig",
@@ -86,11 +88,50 @@ const everyPresetRule = Effect.fn("AdhereConfig.everyPresetRule")(function* (bas
   return new Set(loaded.flat());
 });
 
+const rulesIfPresent = Effect.fn("AdhereConfig.rulesIfPresent")(function* (
+  directory: string,
+  cwd: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const exists = yield* fs
+    .exists(directory)
+    .pipe(Effect.mapError((error) => ConfigUnavailable.make({ message: error.message })));
+  return exists ? yield* loadRuleDirectory(directory, cwd) : [];
+});
+
+/** Root rules replace defaults. Nested rules still win only inside their own subtree. */
+const personalDefaults = (
+  personal: RuleSet,
+  project: RuleSet,
+  cwd: string,
+  both: boolean,
+): RuleSet => {
+  if (personal.length === 0) return [];
+  // Presets use bare ids for judging but qualified ids in reports and overrides.
+  const conflicts = new Set<string>();
+  for (const entry of project) {
+    if (!both && entry.scope !== cwd) continue;
+    conflicts.add(entry.id);
+    if (entry.preset) conflicts.add(shownId(entry));
+  }
+  const names = new Set(personal.map(({ id }) => id));
+  return personal.flatMap((entry) => {
+    let id = entry.id;
+    if (conflicts.has(id)) {
+      if (!both) return [];
+      do {
+        id = `user/${id}`;
+      } while (conflicts.has(id) || names.has(id));
+      names.add(id);
+    }
+    return [{ ...entry, id, personal: true as const }];
+  });
+};
+
 /**
  * The config file in the working directory (one of `CONFIG_FILES`) with the
- * command-line flags applied. The file is optional when `.adhere/` holds
- * rules or a preset is named. Rule directories resolve against the working
- * directory.
+ * command-line flags applied. Personal rules, project rules or a preset are
+ * each enough to run without a config file.
  */
 export const AdhereConfigLive = (flags: Flags) =>
   Layer.effect(AdhereConfig)(
@@ -103,18 +144,29 @@ export const AdhereConfigLive = (flags: Flags) =>
         configFile === undefined
           ? yield* decodeConfig({})
           : yield* loadConfigFile(path.join(cwd, configFile));
-      const discoveredEntries = config.rules === undefined ? yield* loadAdhereRuleSet(cwd) : [];
-      const hasProjectRules = discoveredEntries.length > 0;
-      if (configFile === undefined && !hasProjectRules && !hasPreset) {
+      const home = yield* Effect.option(adhereConfigDirectory(path));
+      const personal = Option.isSome(home)
+        ? yield* rulesIfPresent(path.join(home.value, "rules"), cwd)
+        : [];
+      // A user hook fires on every tool call, including outside a repository.
+      // Without a config, read only the rules at the session root, not an arbitrary tree.
+      const projectEntries: RuleSet =
+        config.rules !== undefined
+          ? globalRuleSet(yield* materializeRules(config.rules, cwd), cwd)
+          : flags.hook && configFile === undefined
+            ? yield* rulesIfPresent(path.join(cwd, RULES_DIRECTORY), cwd)
+            : yield* loadAdhereRuleSet(cwd);
+      if (
+        !flags.hook &&
+        configFile === undefined &&
+        !projectEntries.length &&
+        !personal.length &&
+        !hasPreset
+      ) {
         return yield* ConfigUnavailable.make({
-          message: `Nothing to audit against: no config file (${CONFIG_FILES.join(", ")}), no rules in ${RULES_DIRECTORY}/, and no --preset. Pass --preset effect to use the built-in rules.`,
+          message: `Nothing to audit against: no config file (${CONFIG_FILES.join(", ")}), personal rules, rules in ${RULES_DIRECTORY}/, or --preset. Pass --preset effect to use the built-in rules.`,
         });
       }
-      const projectEntries: RuleSet =
-        config.rules === undefined
-          ? discoveredEntries
-          : globalRuleSet(yield* materializeRules(config.rules ?? {}, cwd), cwd);
-      const rules = applicableRules(cwd, projectEntries);
       const loadedPresets = yield* Effect.forEach(presetsOf(config, flags), (name) =>
         loadPreset(name, cwd),
       ).pipe(Effect.map(Record.fromEntries));
@@ -126,17 +178,20 @@ export const AdhereConfigLive = (flags: Flags) =>
             ...preset,
             rules: Record.filter(preset.rules, (rule) => !declaresNativeReads(rule)),
           }));
-      const resolved = resolveConfig({ ...config, rules }, flags, registry);
       const presetEntries = Object.entries(registry).flatMap(([name, preset]) =>
         globalRuleSet(preset.rules, cwd).map((entry) => ({
           ...entry,
           preset: wholePresetOf(name as PresetName),
         })),
       );
+      const project = [...presetEntries, ...projectEntries];
+      const defaults = personalDefaults(personal, project, cwd, flags.both === true);
+      const entries = [...defaults, ...project];
+      const rules = applicableRules(cwd, [...defaults, ...projectEntries]);
+      const resolved = resolveConfig({ ...config, rules }, flags, registry);
       yield* Effect.logDebug(
-        `config: ${configFile ?? "no config file"}; presets ${Object.keys(registry).join(", ") || "none"}; ${presetEntries.length} preset and ${projectEntries.length} project rules; model ${resolved.model}, threshold ${resolved.threshold}${resolved.rpm === undefined ? "" : `, at most ${resolved.rpm} requests a minute`}`,
+        `config: ${configFile ?? "no config file"}; presets ${Object.keys(registry).join(", ") || "none"}; ${presetEntries.length} preset, ${projectEntries.length} project and ${defaults.length} personal rules; model ${resolved.model}, threshold ${resolved.threshold}${resolved.rpm === undefined ? "" : `, at most ${resolved.rpm} requests a minute`}`,
       );
-      const entries = [...presetEntries, ...projectEntries];
       const overrides = config.overrides ?? {};
       const loaded = new Set(entries.map(shownId));
       const elsewhere = Object.keys(overrides).filter((id) => !loaded.has(id));
@@ -147,7 +202,7 @@ export const AdhereConfigLive = (flags: Flags) =>
         const unknown = elsewhere.filter((id) => !every.has(id));
         if (unknown.length > 0) {
           return yield* ConfigUnavailable.make({
-            message: `overrides names ${unknown.join(", ")}, which is no preset or project rule. A preset's rule is named with its preset first, as in alchemy/providers/idempotent-delete.`,
+            message: `overrides names ${unknown.join(", ")}, which is no preset, project or personal rule. A preset's rule is named with its preset first, as in alchemy/providers/idempotent-delete.`,
           });
         }
       }
@@ -188,9 +243,9 @@ export const AdhereConfigLive = (flags: Flags) =>
         );
       }
       // Read on every run so workspace edits are seen, but only when the config enables this context.
-      const dependents = resolved.reads.includes("dependents");
+      const dependents = !flags.hook && resolved.reads.includes("dependents");
       const workspacePackages =
-        dependents || resolved.reads.includes("workspacePackages")
+        !flags.hook && (dependents || resolved.reads.includes("workspacePackages"))
           ? yield* workspacePackagesOf(cwd)
           : undefined;
       const workspaceDependents =

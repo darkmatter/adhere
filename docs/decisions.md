@@ -478,6 +478,33 @@ adhere prunes only `runs/`. A session's folder keeps its last prompt, and the
 text of its turn until the agent stops or the next prompt arrives; the folder
 stays until the system clears its temp directory. A transcript check writes
 nothing in the repository: `.adhere/reports/` and the cache stay as the
-last file audit left them. Transcripts can carry secrets from tool output, and
-like code they go to Jev or the configured provider, so the hook is never
-installed for a project; a project registers it in its harness's settings.
+last file audit left them.
+
+## Transcript hooks require explicit installation
+
+`adhere hooks install` asks for a scope and lists supported agents on PATH.
+Nothing is selected by default, even with one agent. Prompts and tool output
+can contain secrets, and go to Jev or the configured provider, so neither
+`init` nor a package install enables the hook.
+
+Project hooks belong to the current checkout. User-wide hooks trade per-repo
+approval for automatic checks in any project. The installer warns before
+selection: configs and rules can be executable TypeScript, and Codex can
+run user hooks even in an untrusted project. Without a config, hooks read
+only personal and root rules to avoid walking an arbitrary directory tree on
+every tool call. Without transcript rules, hooks retain nothing.
+
+An agent's login shell can reset `PATH`. Project settings can be shared,
+so they use `adhere` by name and the installer warns if the login shell
+can't find it. User settings pin the executable's absolute path instead.
+Reinstalling updates that path if the executable moves.
+
+## Personal rules are defaults, not shared project state
+
+`lint` and `validate` load rules from the user's Adhere config directory
+even when the checkout has no config. Project rules take precedence by id
+so a team can specialize a default. `--both` gives the conflicting personal
+rule a distinct id to keep both findings visible. Personal judgments and
+linter tallies live in the user cache, partitioned by checkout, so a mixed
+run can still reuse and update the team's committed cache without adding
+personal results to it.

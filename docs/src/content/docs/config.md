@@ -2,7 +2,7 @@
 title: "Config"
 ---
 
-A config file is optional. Without one, adhere reads the rules in
+A config file is optional. Without one, adhere reads personal rules,
 `.adhere/rules/` and any `--preset`. A config names presets, sets the model,
 the thresholds, and what Jev reads, or gives rules inline. Put it in the
 working directory of the repo being audited, at one of these paths (keep one):
@@ -12,6 +12,22 @@ working directory of the repo being audited, at one of these paths (keep one):
 - `.adhere.config.ts`
 
 [Config file](/adhere/reference/config-file/) lists every key.
+
+## Personal rules
+
+Put a `RULE.md` or `RULE.ts` in `~/.config/adhere/rules/<id>/` to use it
+in every checkout. If `XDG_CONFIG_HOME` is set, use
+`$XDG_CONFIG_HOME/adhere/rules/<id>/` instead. No `adhere init` or per-project
+install is needed. These rules use the project's provider and settings,
+even when `rules` names another directory or lists rules inline.
+
+A project rule or preset with the same id takes precedence. A nested code
+rule replaces the personal one only in its subtree. Pass `--both` to
+`adhere lint`, `adhere validate`, or `adhere hooks install` to keep both.
+The personal rule then appears as `user/<id>` (with another `user/` if
+that name is taken). Its [cache](/adhere/cache/) stays outside the checkout.
+
+## Project config
 
 ```ts
 import { defineConfig } from "@drkmttr/adhere";
@@ -148,8 +164,10 @@ of your tree it is relevant to, without editing the rule. It narrows only: a
 file the rule's own filters leave out stays out. A transcript rule judges no
 file, so paths for one refuse the run.
 
-An id that no preset or project rule has refuses the run, so a typo does not go
-unnoticed. A rule of a preset that the run does not name is accepted.
+An id that no preset, project or personal rule has refuses the run, so a typo
+does not go unnoticed. A rule of a preset that the run does not name is accepted.
+An override for a personal rule alone will fail on a teammate's machine if
+they don't have that rule.
 
 ## Precedence
 

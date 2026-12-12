@@ -40,7 +40,7 @@ import { type SourceFile, SourceWalker } from "#services/SourceWalker.ts";
 import { clearingStatus, counted, countOf, Status } from "#services/Status.ts";
 import { SAMPLE, tallyKeyOf } from "#mechanical.ts";
 import { priceOf } from "#pricing.ts";
-import { applicableRules, judgesFile, shownId } from "#rules.ts";
+import { applicableEntries, globalRuleSet, judgesFile, type RuleEntry, shownId } from "#rules.ts";
 import { NO_SUPPRESSIONS, suppresses, type Suppressions, suppressionsOf } from "#suppress.ts";
 import {
   dependentFilesIn,
@@ -124,6 +124,8 @@ export interface PreparedRule {
 
   /** The preset the rule came from, when it is not the project's own. */
   readonly preset?: string;
+  /** The user's rule: judgments and tallies read from the user cache. */
+  readonly personal?: true;
 }
 
 const fileResult = (
@@ -486,29 +488,28 @@ export const planAudit = (
       };
     };
 
-    // Each preset's rule, with the preset it came from, for its findings to name.
-    const presetOfRule = new Map(
-      (config.scopedRules ?? []).flatMap((entry) =>
-        entry.preset === undefined ? [] : [[entry.rule, entry.preset] as const],
-      ),
-    );
+    const entries = config.scopedRules ?? globalRuleSet(config.rules, root);
+    const global =
+      config.scopedRules === undefined
+        ? Record.fromEntries(entries.map((entry) => [entry.id, entry] as const))
+        : undefined;
+    const entriesFor = (file: SourceFile) => global ?? applicableEntries(file.path, entries);
 
     // The rules that judge a file: the code rules scoped to it, of which only the rules that
     // say `tests` judge a test, none that an adhere-ignore-file comment names, and none whose
     // own include/exclude filters leave this file out.
     const configuredRules = (file: SourceFile, suppressions: Suppressions, text: () => string) =>
-      Record.filter(
-        config.scopedRules === undefined
-          ? config.rules
-          : applicableRules(file.path, config.scopedRules),
-        (rule, id) =>
+      Record.filter(entriesFor(file), (entry) => {
+        const { rule } = entry;
+        return (
           typeOf(rule) === "code" &&
           judgesFile(rule, file.test === true) &&
-          !suppressions.file.has(shownId({ id, preset: presetOfRule.get(rule) })) &&
-          (!hasFilters(rule) || ruleAppliesTo(rule, fromRoot.get(file.path)!, text())),
-      );
+          !suppressions.file.has(shownId(entry)) &&
+          (!hasFilters(rule) || ruleAppliesTo(rule, fromRoot.get(file.path)!, text()))
+        );
+      });
 
-    // Model, thresholds, and presets are fixed per plan; share immutable descriptors by Rule identity.
+    // Cache ownership follows a scoped entry, even when two entries share the same rule.
     // The reads that take effect key every judgment; code-only keeps the key it always had.
     // includeComments shapes other files' `references` excerpts, which the target's hash misses.
     const reads = [
@@ -521,23 +522,24 @@ export const planAudit = (
         : []),
     ];
     const readsKey = reads.length === 0 ? "" : `\u0000${reads.join(",")}`;
-    const preparedRules = new Map<Rule, PreparedRule>(
-      yield* Effect.forEach(
-        new Set(config.scopedRules?.map(({ rule }) => rule) ?? Object.values(config.rules)),
-        (rule) =>
-          Effect.map(fingerprintOf(config.model, readsKey, rule), (fingerprint) => {
-            const preset = presetOfRule.get(rule);
-            return [
-              rule,
+    const preparedRules = new Map<RuleEntry, PreparedRule>(
+      yield* Effect.forEach(entries, (entry) => {
+        const { rule, preset, personal } = entry;
+        return Effect.map(
+          fingerprintOf(config.model, readsKey, rule),
+          (fingerprint) =>
+            [
+              entry,
               Object.freeze({
                 rule,
                 fingerprint,
                 threshold: rule.threshold ?? config.threshold,
                 ...(preset === undefined ? {} : { preset }),
+                ...(personal ? { personal: true as const } : {}),
               }),
-            ] as const;
-          }),
-      ),
+            ] as const,
+        );
+      }),
     );
 
     const planFile = Effect.fn("audit.plan")(function* (file: SourceFile) {
@@ -570,12 +572,23 @@ export const planAudit = (
       };
       // Hashed even when unjudged or skipped, so a prune keeps what other runs know of its content.
       const hash = yield* sha256(code);
-      const prepared = Record.map(rules, (rule) => preparedRules.get(rule)!);
-      const answers = isEmpty(prepared) ? {} : yield* cache.get(hash, file.path);
-      const kept: Record<RuleId, Judgment> = Record.filterMap(prepared, ({ fingerprint }) => {
-        const answer = answers[fingerprint];
-        return answer === undefined ? Result.failVoid : Result.succeed({ fingerprint, ...answer });
-      });
+      const prepared = Record.map(rules, (entry) => preparedRules.get(entry)!);
+      const active = Object.values(prepared);
+      const project = active.some((one) => !one.personal)
+        ? yield* cache.get(hash, file.path)
+        : undefined;
+      const user = active.some((one) => one.personal)
+        ? yield* cache.get(hash, file.path, true)
+        : undefined;
+      const kept: Record<RuleId, Judgment> = Record.filterMap(
+        prepared,
+        ({ fingerprint, personal }) => {
+          const answer = (personal ? user : project)?.[fingerprint];
+          return answer === undefined
+            ? Result.failVoid
+            : Result.succeed({ fingerprint, ...answer });
+        },
+      );
       const pending = Record.filter(prepared, (_, id) => kept[id] === undefined);
       yield* Effect.logTrace(
         `plan ${file.path}: ${sizeOf(prepared)} rules, ${sizeOf(kept)} cached, ${sizeOf(pending)} to judge`,
@@ -597,22 +610,13 @@ export const planAudit = (
       };
     });
 
-    // Preset rules are not the project's to change, so the linter check leaves them out.
-    const presetRules = new Set(
-      (config.scopedRules ?? []).flatMap((entry) =>
-        entry.preset === undefined ? [] : [entry.rule],
-      ),
-    );
-
     // A file no code rule takes by its name and path is left out unread: a repository's
     // assets and data cost nothing when no rule names them. Its content is not hashed
     // either, so a prune does not keep what another run knew of it.
     const named = files.filter((file) =>
-      Object.values(
-        config.scopedRules === undefined
-          ? config.rules
-          : applicableRules(file.path, config.scopedRules),
-      ).some((rule) => typeOf(rule) === "code" && pathsPass(rule, fromRoot.get(file.path)!)),
+      Object.values(entriesFor(file)).some(
+        ({ rule }) => typeOf(rule) === "code" && pathsPass(rule, fromRoot.get(file.path)!),
+      ),
     );
 
     // Ordered prefetch keeps only a bounded number of normalized files alive. Select whole
@@ -623,7 +627,7 @@ export const planAudit = (
     const rooms = new Map<FilePlan, number>();
     // Undefined marks a full tally, avoiding repeated lookups without retaining its file map.
     const needs = new Map<
-      Rule,
+      PreparedRule,
       { readonly key: string; readonly tallied: Tally["files"] } | undefined
     >();
     const baseLoads = new Map<
@@ -674,17 +678,18 @@ export const planAudit = (
                   });
                 }
                 let candidate = false;
-                for (const { rule } of Object.values(pending)) {
-                  if (presetRules.has(rule)) continue;
-                  if (!needs.has(rule)) {
+                for (const one of Object.values(pending)) {
+                  if (one.preset !== undefined) continue;
+                  const { rule, personal } = one;
+                  if (!needs.has(one)) {
                     const key = yield* tallyKeyOf(config.model, rule);
-                    const tallied = (yield* cache.tally(key))?.files ?? {};
+                    const tallied = (yield* cache.tally(key, personal === true))?.files ?? {};
                     needs.set(
-                      rule,
+                      one,
                       Object.keys(tallied).length >= SAMPLE ? undefined : { key, tallied },
                     );
                   }
-                  const need = needs.get(rule);
+                  const need = needs.get(one);
                   if (need !== undefined && need.tallied[selected.file.path] === undefined)
                     candidate = true;
                 }
@@ -710,26 +715,30 @@ export const planAudit = (
     const withSamples = (plans: ReadonlyArray<FilePlan>) => {
       if (rooms.size === 0) return plans;
 
-      const candidates = new Map<Rule, Array<{ readonly plan: FilePlan; readonly id: RuleId }>>();
+      const candidates = new Map<
+        PreparedRule,
+        Array<{ readonly plan: FilePlan; readonly id: RuleId }>
+      >();
       const tokens = new Map<Rule, number>();
       for (const plan of plans) {
         const room = rooms.get(plan);
         if (room === undefined) continue;
-        for (const [id, { rule }] of Object.entries(plan.pending)) {
-          const need = needs.get(rule);
+        for (const [id, one] of Object.entries(plan.pending)) {
+          const { rule } = one;
+          const need = needs.get(one);
           if (need === undefined || need.tallied[plan.file.path] !== undefined) continue;
           const size = tokens.get(rule) ?? tokensOf(linterQuestion(rule));
           tokens.set(rule, size);
           if (size > room) continue;
-          const found = candidates.get(rule);
-          if (found === undefined) candidates.set(rule, [{ plan, id }]);
+          const found = candidates.get(one);
+          if (found === undefined) candidates.set(one, [{ plan, id }]);
           else found.push({ plan, id });
         }
       }
 
       const sampled = new Map<FilePlan, Record<RuleId, string>>();
-      for (const [rule, found] of candidates) {
-        const need = needs.get(rule);
+      for (const [one, found] of candidates) {
+        const need = needs.get(one);
         if (need === undefined) continue;
         const count = Math.min(found.length, SAMPLE - Object.keys(need.tallied).length);
         for (let index = 0; index < count; index++) {
@@ -834,16 +843,22 @@ export const executeAudit = (
       file: string,
       sampled: Readonly<Record<RuleId, string>>,
       linter: Readonly<Record<RuleId, number>>,
+      prepared: FilePlan["prepared"],
     ) =>
       tallying.withPermits(1)(
         Effect.forEach(
           Object.entries(linter),
           ([id, probability]) => {
             const key = sampled[id];
+            const personal = prepared[id]?.personal === true;
             return key === undefined
               ? Effect.void
-              : Effect.flatMap(cache.tally(key), (tally) =>
-                  cache.putTally(key, { files: { ...tally?.files, [file]: probability } }),
+              : Effect.flatMap(cache.tally(key, personal), (tally) =>
+                  cache.putTally(
+                    key,
+                    { files: { ...tally?.files, [file]: probability } },
+                    personal,
+                  ),
                 );
           },
           { discard: true },
@@ -955,7 +970,7 @@ export const executeAudit = (
             sent(judgeRequests(file.lines, rules, sampleIds, readState));
             return jev.judge(file.lines, rules, sampleIds, asWritten, readState).pipe(inFile(file));
           });
-      if (!isEmpty(linter)) yield* record(file.path, sentSamples, linter);
+      if (!isEmpty(linter)) yield* record(file.path, sentSamples, linter, prepared);
       const judged: Record<RuleId, Judgment> = { ...kept };
       for (const [id, probability] of Object.entries(probabilities)) {
         const k = pending[id];
@@ -1001,7 +1016,13 @@ export const executeAudit = (
       });
 
       const cached = isEmpty(pending) && isEmpty(flagged);
-      if (!cached) yield* cache.put(hash, answersOf(located));
+      if (!cached) {
+        const [locatedPersonal, locatedProject] = Record.partition(located, (judgment, id) =>
+          prepared[id]?.personal ? Result.succeed(judgment) : Result.fail(judgment),
+        );
+        if (!isEmpty(locatedProject)) yield* cache.put(hash, answersOf(locatedProject));
+        if (!isEmpty(locatedPersonal)) yield* cache.put(hash, answersOf(locatedPersonal), true);
+      }
 
       const findings = findingsOf(filePlan.file.path, prepared, located, original);
       return blocked === undefined
@@ -1104,15 +1125,24 @@ export const executeAudit = (
 export const pruneCache = Effect.fn("audit.prune")(function* (plan: AuditPlan) {
   const config = yield* AdhereConfig;
   const cache = yield* AuditCache;
-  const prepared = plan.files.flatMap((file) => Object.values(file.prepared));
-  const tallies = yield* Effect.forEach(new Set(prepared.map(({ rule }) => rule)), (rule) =>
-    tallyKeyOf(config.model, rule),
-  );
-  const deleted = yield* cache.prune({
-    // A file too long to judge counts: a run with shorter questions judges it.
-    hashes: new Set([...plan.files.map((file) => file.hash), ...plan.unjudged]),
-    tallies: new Set(tallies),
-  });
+  // An inactive store may contain results for files this plan never considered.
+  const active = new Map<boolean, Set<Rule>>();
+  for (const entry of config.scopedRules ?? globalRuleSet(config.rules, process.cwd())) {
+    const personal = entry.personal === true;
+    if (typeOf(entry.rule) === "code" && !active.has(personal)) active.set(personal, new Set());
+  }
+  for (const file of plan.files) {
+    for (const { rule, personal } of Object.values(file.prepared)) {
+      active.get(personal === true)?.add(rule);
+    }
+  }
+  // A file too long to judge counts: a run with shorter questions judges it.
+  const hashes = new Set([...plan.files.map((file) => file.hash), ...plan.unjudged]);
+  let deleted = 0;
+  for (const [personal, rules] of active) {
+    const tallies = yield* Effect.forEach(rules, (rule) => tallyKeyOf(config.model, rule));
+    deleted += yield* cache.prune({ hashes, tallies: new Set(tallies) }, personal);
+  }
   yield* Effect.logDebug(`cache pruned: ${deleted} ${deleted === 1 ? "file" : "files"} deleted`);
 });
 

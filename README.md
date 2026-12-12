@@ -64,6 +64,7 @@ adhere login                           # save your TypeSafe AI API key
 adhere lint --preset typescript,react  # try the built-in presets on your code
 adhere init                            # scaffold .adhere/config.ts and two example rules
 adhere rules create                    # write a rule with a coding agent: claude, codex, or omp
+adhere hooks install                   # choose transcript hooks for Claude Code or Codex
 ```
 
 The script installs to `~/.local/bin`. If your shell can't find `adhere`
@@ -71,6 +72,12 @@ afterwards, add that directory to your `PATH`. `adhere lint` estimates what
 judging will cost. When stdin and stdout are terminals, it asks before it sends
 anything; otherwise, or with `--yes`, it sends without asking. The package is
 `@drkmttr/adhere`: `adhere` on npm is an unrelated package.
+
+For rules that follow you across projects, put `RULE.md` or `RULE.ts` in
+`~/.config/adhere/rules/<id>/` (or `$XDG_CONFIG_HOME/adhere/rules/<id>/`).
+No project config is needed. A project rule with the same id wins. Pass
+`--both` to `adhere lint`, `adhere validate`, or `adhere hooks install` to
+run both versions. Personal judgments stay in your user cache.
 
 ## Docs
 

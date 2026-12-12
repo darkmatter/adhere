@@ -31,6 +31,7 @@ describe("cli", () => {
       "postinstall",
       "list",
       "install",
+      "hooks",
       "login",
       "logout",
       "skill",
@@ -182,6 +183,56 @@ describe("cli", () => {
       installRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
     );
   });
+
+  it("loads personal rules without a config and separates mixed judgments by owner", async () => {
+    const home = await mkdtemp(join(tmpdir(), "adhere-personal-"));
+    installRoots.push(home);
+    const cwd = join(home, "repo");
+    const personal = join(home, ".config/adhere/rules/ports");
+    await mkdir(personal, { recursive: true });
+    await mkdir(cwd);
+    await writeFile(join(cwd, "a.ts"), "export const port = 42;\n");
+    await writeFile(
+      join(personal, "RULE.md"),
+      '---\ndescription: Ports must be branded.\ninclude: {"names": ["*.ts"]}\n---\n\nconst port = Port(42);\n',
+    );
+    const { TYPESAFE_API_KEY: _key, XDG_CONFIG_HOME: _config, ...env } = process.env;
+    const cache = join(home, "cache");
+    const run = (...args: string[]) =>
+      execFileAsync("bun", [main, ...args], {
+        cwd,
+        env: { ...env, HOME: home, XDG_CACHE_HOME: cache },
+      });
+    expect((await run("validate")).stdout).toContain("1 rule loaded.");
+    expect((await run("lint", "--limit", "0")).stderr).toContain("1 file and 1 rule:");
+    expect(await readdir(cwd)).toEqual(["a.ts"]);
+
+    const config = join(cwd, "adhere.config.ts");
+    await writeFile(
+      config,
+      `export default {
+        reads: [],
+        rules: { ports: { description: "Use a port range.", must: "Port.range(1, 42)", include: { names: ["a.ts"] } } },
+        provider: { model: "local", ask: async (_, questions) => ({
+          answers: Object.fromEntries(questions.map(({ id }) => [id, id === "user/ports" ? 0.22 : 0.11])),
+        }) },
+      };`,
+    );
+    const shared = join(cwd, ".adhere/cache/files");
+    const scores = async (directory: string) =>
+      Object.values<{ probability: number }>(
+        JSON.parse(await readFile(join(directory, (await readdir(directory))[0] ?? ""), "utf8"))
+          .answers,
+      ).map(({ probability }) => probability);
+    await run("lint", "--filter", "a.ts");
+    expect(await scores(shared)).toEqual([0.11]);
+    await expect(stat(join(cache, "adhere"))).rejects.toMatchObject({ code: "ENOENT" });
+    await run("lint", "--filter", "a.ts", "--both");
+    const project = createHash("sha256").update(cwd).digest("hex");
+    expect(await scores(join(cache, "adhere", project, "files"))).toEqual([0.22]);
+    expect(await readdir(shared)).toHaveLength(1);
+    expect(await scores(shared)).toEqual([0.11]);
+  }, 30_000);
 
   /**
    * A source repo whose `.adhere/` names instruction files and rules, and a
@@ -770,7 +821,7 @@ describe("cli", () => {
     );
     expect(refused?.code).toBe(1);
     expect(`${refused?.stdout}${refused?.stderr}`).toContain(
-      "overrides names effect/basics/no-such-rule, which is no preset or project rule.",
+      "overrides names effect/basics/no-such-rule, which is no preset, project or personal rule.",
     );
   });
 

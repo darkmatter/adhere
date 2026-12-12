@@ -37,7 +37,8 @@ import { projectTemp, saveRun } from "#workflows/transcript-runs.ts";
 import { type Flags, RULE_TYPES } from "#config.ts";
 import { findContradictions, formatContradictions } from "#contradictions.ts";
 import { createRule } from "#create/wizard.ts";
-import { AGENTS } from "#create/agents.ts";
+import { AGENTS, installedAgents } from "#create/agents.ts";
+import { installHooks } from "#hooks.ts";
 import { type Install, initProject } from "#init.ts";
 import {
   type CatalogMatch,
@@ -66,8 +67,11 @@ import {
   refreshSharedReadme,
 } from "#readme.ts";
 import { globalRuleSet } from "#rules.ts";
+import { isStandaloneExecutable } from "#version.ts";
 import { formatStrays, straysAmong } from "#wording.ts";
+import { spawnSync } from "node:child_process";
 import {
+  Config,
   Console,
   Effect,
   Exit,
@@ -202,6 +206,13 @@ const hook = Flag.Boolean("hook").pipe(
   Flag.withDefault(false),
   Flag.withDescription(
     "With --type transcript, run as a Claude Code or Codex hook: read the hook's event on stdin, keep the agent's turn in the temp directory, and print the answer the agent's harness reads. It exits 0 whatever it finds.",
+  ),
+);
+
+const both = Flag.Boolean("both").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Run both versions when a project rule has the same id as a personal rule. The personal id gets a user/ prefix. By default the project wins.",
   ),
 );
 
@@ -366,6 +377,7 @@ export const lintCommand = Command.make(
   {
     type: ruleType,
     hook,
+    both,
     preset,
     threshold,
     sufficiencyThreshold,
@@ -487,12 +499,14 @@ export const lintCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Audit the working directory against the rules in .adhere/rules/ or a preset, judged by Jev. With --type transcript, judge a transcript on stdin, such as a coding agent's work, against the transcript rules.",
+    "Audit the working directory against personal rules, project rules and presets. With --type transcript, judge a transcript on stdin against transcript rules.",
   ),
   Command.provide((input) =>
     auditLayer(
       {
         presets: input.preset,
+        both: input.both,
+        hook: input.hook && input.type === "transcript",
         threshold: Option.getOrUndefined(input.threshold),
         sufficiencyThreshold: Option.getOrUndefined(input.sufficiencyThreshold),
         typeAware: Option.getOrUndefined(input.typeAware),
@@ -528,7 +542,7 @@ export const validateLayer = (flags: Flags) =>
  * check are advice. A config, rule file, or preset that does not decode
  * refuses here the way it would refuse `lint`.
  */
-export const validateCommand = Command.make("validate", { preset }, () =>
+export const validateCommand = Command.make("validate", { preset, both }, () =>
   Effect.gen(function* () {
     const config = yield* AdhereConfig;
     const path = yield* Path.Path;
@@ -554,7 +568,7 @@ export const validateCommand = Command.make("validate", { preset }, () =>
   Command.withDescription(
     "Load the config, rule files, and presets the way lint does, check each rule's wording against the docs' rule writing tips, report the rules lint's linter check flags, then ask Jev whether any two rules that apply to the same files contradict each other.",
   ),
-  Command.provide((input) => validateLayer({ presets: input.preset })),
+  Command.provide((input) => validateLayer({ presets: input.preset, both: input.both })),
 );
 
 const installLine = (install: Install): string => {
@@ -764,6 +778,90 @@ export const installCommand = Command.make(
   Command.withDescription(
     "Copy instruction files and rules from a GitHub repo's .adhere/ into this repo's .adhere/instructions/<org>/<repo>/ and .adhere/rules/<org>/<repo>/. At a terminal, choose which instruction files and rules to copy; name a topic for its rules, or name one rule exactly to copy it without asking. --all copies everything. Existing files are skipped unless --force.",
   ),
+);
+
+const hooksInstallCommand = Command.make("install", { both }, (input) =>
+  Effect.gen(function* () {
+    const installed = installedAgents().filter((agent) => agent === "claude" || agent === "codex");
+    if (installed.length === 0) {
+      return yield* new InstallUnavailable({
+        message:
+          "No supported coding agent found on PATH. Install Claude Code (claude) or Codex (codex).",
+      });
+    }
+    const stdio = yield* Stdio.Stdio;
+    if (!(yield* stdio.stdinIsTerminal) || !(yield* stdio.stdoutIsTerminal)) {
+      return yield* new InstallUnavailable({
+        message: "Run `adhere hooks install` in a terminal to choose a scope and coding agents.",
+      });
+    }
+    const path = yield* Path.Path;
+    const project = path.resolve();
+    yield* Console.log(
+      "Transcript hooks can send prompts and tool output, including secrets, to the configured provider.",
+    );
+    const scope = yield* Prompt.run(
+      Prompt.Select({
+        message: "Where should adhere install transcript hooks?",
+        choices: [
+          { title: `This project (${project})`, value: "project" as const },
+          {
+            title: "User-wide (every project, even without an Adhere config)",
+            value: "user" as const,
+          },
+        ],
+      }),
+    );
+    if (scope === "user") {
+      yield* Console.log(
+        "Personal transcript rules can send data from every project. This also runs TypeScript configs and rules in untrusted checkouts.",
+      );
+    }
+    const selected = yield* Prompt.run(
+      Prompt.MultiSelect({
+        message: "Which agents? Space to toggle, Enter to install, none to cancel.",
+        choices: installed.map((agent) => ({
+          title: agent === "claude" ? "Claude Code" : "Codex",
+          value: agent,
+        })),
+      }),
+    );
+    if (selected.length === 0) return yield* Console.log("No agents selected. Nothing changed.");
+    if (scope === "project") {
+      const shell = yield* Config.NonEmptyString("SHELL").pipe(Config.withDefault("/bin/sh"));
+      const probe = spawnSync(shell, ["-lc", "command -v adhere"], {
+        stdio: "ignore",
+        timeout: 5_000,
+      });
+      if (probe.status !== 0) {
+        yield* Console.warn(
+          `Warning: could not find adhere in the login shell (${shell}). Add adhere to the agent's PATH or use user-wide hooks.`,
+        );
+      }
+      if (selected.includes("codex")) {
+        yield* Console.log(
+          "Codex runs adhere from the Git root, or the session directory outside Git.",
+        );
+      }
+      yield* installHooks(selected, "project", project, input.both);
+    } else {
+      const user = isStandaloneExecutable ? [process.execPath] : [process.execPath, Bun.main];
+      yield* installHooks(selected, { user }, project, input.both);
+      yield* Console.log("Run `adhere hooks install` again if you move the executable.");
+    }
+    yield* Console.log("Add transcript rules in your personal or project rules directory.");
+    if (selected.includes("codex"))
+      yield* Console.log("Review and trust the hooks in Codex /hooks.");
+  }),
+).pipe(
+  Command.withDescription(
+    "Choose project or user-wide transcript hooks, then select installed Claude Code or Codex agents. User-wide hooks check personal rules everywhere and run project configs and rules even in untrusted checkouts.",
+  ),
+);
+
+const hooksCommand = Command.make("hooks").pipe(
+  Command.withDescription("Install transcript checks for coding agents."),
+  Command.withSubcommands([hooksInstallCommand]),
 );
 
 /**
@@ -991,6 +1089,7 @@ export const cli = Command.make("adhere").pipe(
     postinstallCommand,
     listCommand,
     installCommand,
+    hooksCommand,
     loginCommand,
     logoutCommand,
     skillCommand,

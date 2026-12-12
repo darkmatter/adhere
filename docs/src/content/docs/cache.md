@@ -2,10 +2,15 @@
 title: "Cache"
 ---
 
-Judgments are cached in `.adhere/cache/`. **Commit it.** Every judgment is a
+Project and preset judgments are cached in `.adhere/cache/`. **Commit it.** Every judgment is a
 paid request, and Jev's answers vary a little from run to run, so a committed
 cache gives everyone and CI the same findings without paying for them again,
 and a pull request changes the judgments of only the files it changes.
+
+Personal rules keep their judgments and linter tallies separately, under
+`$XDG_CACHE_HOME/adhere/` or `~/.cache/adhere/` by default. Each checkout
+has its own directory there, named by a hash of its absolute path. Running
+only personal rules leaves the project's cache untouched.
 
 | What changed                                                                                                                    | What is judged again                                                             |
 | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
