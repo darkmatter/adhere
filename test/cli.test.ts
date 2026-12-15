@@ -121,20 +121,34 @@ describe("cli", () => {
     expect(again.stdout).toBe(`No API key is saved in ${file}.\n`);
   });
 
-  it("saves an OpenAI key piped to login --openai beside TypeSafe AI's, and logout --openai deletes only it", async () => {
-    const configHome = join(tmpdir(), `adhere-login-openai-${Date.now()}`);
+  it("refuses a piped logout with two keys saved, naming a terminal, and deletes neither", async () => {
+    const configHome = join(tmpdir(), `adhere-logout-two-${Date.now()}`);
     const file = join(configHome, "adhere", "credentials.json");
+    const saved = '{"apiKey":"tsk_test","openaiApiKey":"sk-test"}\n';
+    await mkdir(join(configHome, "adhere"), { recursive: true });
+    await writeFile(file, saved, "utf8");
 
-    await piped(["login"], "tsk_test\n", configHome);
-    const login = await piped(["login", "--openai"], "sk-test\n", configHome);
-    expect(login.stdout).toBe(`Saved the OpenAI API key to ${file}.\n`);
-    expect(await readFile(file, "utf8")).toBe('{"apiKey":"tsk_test","openaiApiKey":"sk-test"}\n');
+    const refused = await piped(["logout"], "", configHome).then(
+      () => undefined,
+      (error: { readonly code: number; readonly stdout: string; readonly stderr: string }) => error,
+    );
+    expect(refused?.code).toBe(1);
+    // The runtime logs a refusal to stdout or stderr, depending on where each leads.
+    expect(`${refused?.stdout}${refused?.stderr}`).toContain(
+      "Run `adhere logout` in a terminal to choose which key to delete.",
+    );
+    expect(await readFile(file, "utf8")).toBe(saved);
+  });
 
-    const logout = await piped(["logout", "--openai"], "", configHome);
-    expect(logout.stdout).toBe(`Deleted the OpenAI API key saved in ${file}.\n`);
-    expect(await readFile(file, "utf8")).toBe('{"apiKey":"tsk_test"}\n');
-    const again = await piped(["logout", "--openai"], "", configHome);
-    expect(again.stdout).toBe(`No OpenAI API key is saved in ${file}.\n`);
+  it("deletes the only saved key on a piped logout, whichever it is, and says which", async () => {
+    const configHome = join(tmpdir(), `adhere-logout-one-${Date.now()}`);
+    const file = join(configHome, "adhere", "credentials.json");
+    await mkdir(join(configHome, "adhere"), { recursive: true });
+    await writeFile(file, '{"openrouterApiKey":"sk-or-test"}\n', "utf8");
+
+    const logout = await piped(["logout"], "", configHome);
+    expect(logout.stdout).toBe(`Deleted the OpenRouter API key saved in ${file}.\n`);
+    await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("refuses a piped key that is not one word, and saves nothing", async () => {

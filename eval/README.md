@@ -43,6 +43,15 @@ arm answers near 0. The report is about the rest.
   that do. adhere's default threshold is 0.8.
 - **Hard AUC** is how often a caught-kind pair outscores a wrong-kind pair,
   over all of them: the ranking where it matters.
+- **Unanswered**, **skipped**, and **failed** count what an arm did not
+  answer: questions left out of a request it answered; requests over its
+  model's context, for which lint would skip the file; and requests its
+  provider refused for another reason, in a study that leaves those out
+  rather than stop. A skipped or failed request's pairs are not scored for
+  that arm.
+- **Cost** is dollars for an arm's answered requests, each one's last
+  attempt: Jev's input tokens at its list price, or what a study's provider
+  says each request cost, and `–` when it says none.
 
 Comparing two arms at one threshold favors the one whose probabilities run
 lower or higher to suit that threshold. Compare caught at an equal number
@@ -54,8 +63,10 @@ answers crossed 0.7. Hard AUC moved by about 0.005, and caught and wrong by 1
 or 2. Smaller differences than that are noise.
 
 **Labels on `src/`** were judged against adhere's source as it stood; when a
-file changes, its labels may go stale. The report ends with every pair above
-0.7 that has no label: judge it, add it to `labels.json`, and rescore.
+file changes, its labels may go stale. The report ends with the pairs that
+have no label: per arm, how many it scores above each threshold and how many
+above 0.7 no other arm does, and then every pair above 0.7: judge it, add it
+to `labels.json`, and rescore.
 
 ## Running it
 
@@ -65,12 +76,14 @@ saved, or `TYPESAFE_API_KEY`.
 ```sh
 bun eval/judge.ts results.json                   # the standing comparison
 bun eval/studies/<name>.ts results.json          # a study
-bun eval/judge.ts --rescore results.json         # report a saved run again, with the current labels
+bun eval/judge.ts --rescore results.json…        # report saved runs again, with the current labels
 ```
 
 The path is optional; with it, every probability and each request's token
-usage is written there. Each arm is 69 requests: a few cents. `--rescore` sends nothing, so labeling new
-pairs and re-reporting is free.
+usage is written there. Each arm is 69 requests: a few cents. `--rescore`
+takes one or more such files, each holding some of the arms, and reports the
+arms in them as one run. It sends nothing, so labeling new pairs and
+re-reporting is free.
 
 To add a study, write `studies/<name>.ts` that calls `runStudy` from
 `harness.ts` with its arms, and `studies/<name>.md` with the question, the
@@ -88,7 +101,7 @@ directory per repo and one file per rule.
 
 ## Studies
 
-All on jev-1.13.0. The Effect preset's are scored against `labels.json` as
+All on jev-1.13.0 but the last two, on jev-1.14.0. The Effect preset's are scored against `labels.json` as
 committed; the one on alchemy against the verdicts it lists, checked against
 AWS; the typescript, react, and security presets' against
 `studies/presets-labels.json`, 424 findings on dub, immich, hono, and
@@ -116,3 +129,4 @@ at the commits `studies/presets.md` names, and take the key from
 | [Domain scope](studies/domain-scope.md)                       | The Effect preset's data and service rules scoped to domain types, on agents                                                                                 | False findings fell from 108 to 19, real ones from 24 to 19. A payload exemption needed a sentence keeping domain references in scope.                                                               |
 | [Native context on Alchemy](studies/alchemy-context.md)       | Filtered symbols and flat, described declaration excerpts versus code alone on 51 known cases                                                                | One run: code-only and symbols caught 9/9 real cases with 30 false flags; references caught 8/9 with 30 false flags, using 2.36 times baseline input. No overflows exercised fallback.               |
 | [Transcript wording](studies/transcript.md)                   | A coding agent's turn under `code` in sections, as lint sends a file, or under `transcript` in entries split at blank lines, asked about in words for a turn | Within the margin: over three runs, caught − wrong 11.67 for code and 12.00 for transcript. Lint sends a turn the way it sends a file.                                                               |
+| [The Decision Index's models](studies/decision-index.md)      | 13 of the 22 decision models above Jev on Artificial Analysis's Decision Index, asked adhere's questions on adhere's eval and four repos                     | Gemini Decision 2 and Decider v1.3 did best on both suites; on the four repos 8 of the 13 ranked findings better than Jev. Jev was 3 to 73 times faster. adhere gains an `openrouter` provider.      |

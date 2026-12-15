@@ -90,6 +90,7 @@ const recordedJev = (
       Layer.succeed(Credentials, {
         key: () => Effect.succeed(Redacted.make("tsk_fake")),
         file: Effect.succeed("/config/adhere/credentials.json"),
+        saved: Effect.succeed([]),
         save: () => Effect.void,
         remove: () => Effect.succeed(false),
       }),

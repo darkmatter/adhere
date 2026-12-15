@@ -1329,6 +1329,7 @@ describe("pipeline", () => {
         Layer.succeed(Credentials, {
           key: () => Effect.die("provider requires no credentials"),
           file: Effect.die("unused"),
+          saved: Effect.die("unused"),
           save: () => Effect.die("unused"),
           remove: () => Effect.die("unused"),
         }),

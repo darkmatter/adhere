@@ -4,6 +4,7 @@
 
 ### Added
 
+- An `openrouter` provider: `openrouter({ model })` in a config asks a decision model on OpenRouter's Decisions API, named by its OpenRouter slug. Its key defaults to `OPENROUTER_API_KEY`, or the one `adhere login` saved, which `adhere logout` deletes; `apiKey` in the config passes another. It is tested with Google's Gemini Decision 2 (`google/gemini-decision-2`) and Perplexity's Decider v1.3 (`perplexity/pplx-decider-v1.3:free`), the two that judged adhere's findings best in the decision-index study, both better than Jev.
 - `adhere rules create` now supports transcript rules (`type: transcript`): it asks whether a new rule judges code or an agent transcript (putting the agent's suggestion first), skips Oxlint and file-context steps for transcript rules, offers to import local agent sessions when no history is kept, pulls candidate excerpts from kept violations and raw transcripts, trials the draft against kept turns with the report kept in the user's private store, and saves judged example and trial verdicts as labeled excerpts for future evals.
 - `adhere transcripts import [--agent claude|codex|omp]`: imports past turns for the current repository from Claude Code, Codex, and omp local session logs into adhere's persistent local transcript store using the same turn format as live hooks.
 - Rules say which files they apply to with `include.names`: globs on a file's own name, such as `["*.ts", "*.tsx"]` or `["Dockerfile"]`, in Markdown front matter, TypeScript rules, and inline rules. Names do not depend on a repository's layout, so shared rules carry them. `exclude.names` leaves files out by name. A rule without `include.names` judges every kind of file, and each run warns and names those rules; add names, or `["*"]` for a rule about every kind of file. Every built-in preset rule names TypeScript files, and `adhere rules create` writes names into each draft.
@@ -20,7 +21,7 @@
 - `adhere init --shared org/repo` scaffolds `.adhere/instructions/00-workflow.md` and a plain ESM `oxlint/` package (`index.js`, `index.d.ts`, `rules.json`) exported as `@org/repo/oxlint`, for shared Oxlint settings a consumer spreads into Vite+ or plain Oxlint.
 - A bundled Oxlint native-rule catalog (`src/oxlint/catalog.json`), generated from the installed Oxlint by `bun run oxlint:catalog` and verified offline by `bun run oxlint:catalog:check`, which CI runs.
 - Docs Reference pages for every command and flag and every config key, generated at build time from the CLI and the config schema's `description` annotations.
-- Configurable decision-model providers, including Jev, OpenAI, Cloudflare Workers AI, and custom adapters. OpenAI credentials can be managed separately with `login --openai` and `logout --openai`.
+- Configurable decision-model providers, including Jev, OpenAI, Cloudflare Workers AI, and custom adapters. `adhere login` asks which API key to add (TypeSafe AI's, OpenAI's, or OpenRouter's), and `adhere logout` deletes a saved key, asking which when more than one is saved; without a terminal, `login` reads a TypeSafe AI key from stdin.
 - Provider-aware eval reporting for latency, unanswered questions, and shared repository scoring; rule-detail and provider-comparison studies with expanded labeled datasets.
 - A semantic-read pilot with frozen cases, inputs, and results, plus digest-checked rescoring. Its historical results do not measure the current compiler-type/declaration-scope format.
 - Installed-package native-read verification on Linux and macOS ARM/Intel, with macOS checks gating publishing.
@@ -66,6 +67,7 @@
 ### Removed
 
 - The `reference` and `avoid` keys of a config rule and `avoid` as a fence tag or heading in a `RULE.md`, and the refusal of a rule-level `reads`. A config rule whose only example is under `reference` or `avoid` fails for lack of an example, and a fence tagged `avoid` or under an `Avoid` heading is code to write.
+- The `--openai` flag of `adhere login` and `adhere logout`. `adhere login` asks which key to add, and `adhere logout` asks which saved key to delete when several are saved. A script that piped an OpenAI key to `adhere login --openai` passes `OPENAI_API_KEY` instead.
 
 ### Fixed
 

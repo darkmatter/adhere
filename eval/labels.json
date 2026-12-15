@@ -568,5 +568,305 @@
     "file": "src/providers/providers.test.ts",
     "label": "false",
     "note": "A test, which this rule skips since it does not say `tests`, and it builds no layer; recording, called once in each provider test, makes a fake fetch."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "config/tests-provide-values-directly#5",
+    "label": "false",
+    "note": "A test, which this rule skips since it does not say `tests`: it imports beforeEach and test from vitest and ends in a test call. Its ApiConfig with url: string is the test's own stand-in service, not a domain type of the application."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "errors/wrap-external-errors#1",
+    "label": "false",
+    "note": "uploadAvatar attaches Effect.timeout and Effect.retry with .pipe to the one Effect.tryPromise it returns, and its span is the name given to Effect.fn. Nothing is wrapped in a timeout, retry, log, or span call the way the rule's Never does."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "errors/wrap-external-errors#1",
+    "label": "false",
+    "note": "It declares no domain type: uploadAvatar's userId parameter is typed with the UserId imported from ./ids.ts, bytes is a Uint8Array, and the bucket name is a literal."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "errors/wrap-external-errors#2",
+    "label": "false",
+    "note": "uploadAvatar attaches Effect.timeout and Effect.retry with .pipe to the one Effect.tryPromise it returns, and its span is the name given to Effect.fn. Nothing is wrapped in a timeout, retry, log, or span call the way the rule's Never does."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "errors/wrap-external-errors#2",
+    "label": "real",
+    "note": "StorageError, the error uploadAvatar returns, declares key, the S3 object key, as a bare Schema.String. It identifies the stored avatar and is filled with the branded UserId, whose brand the field drops."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "services/dependencies-through-layers#5",
+    "label": "real",
+    "note": "The Slack service's contract declares post's channel, the id of a Slack channel, as a bare string. The contract is the app's own @app/Slack service, not a mirror of Slack's payload; text beside it is free text."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "services/dependencies-through-layers#5",
+    "label": "false",
+    "note": "The one external call, client.chat.postMessage, has its rejection wrapped by catch: (cause) => new SlackError({ cause }), so nothing passes through raw. SlackError is declared in ./errors.ts, so its fields are not this file's to judge."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "services/no-mutable-state#3",
+    "label": "debatable",
+    "note": "The Counter service's contract declares counts as Map<string, number> and increment's key as a bare string. The key names a counter, as an id does, but nothing says what it identifies, and a count is none of the rule's ids, emails, URLs, or ports, so whether either carries domain meaning is a judgment call."
+  },
+  {
+    "rule": "config/business-logic-depends-on-config-service",
+    "file": "src/cli.ts",
+    "label": "real",
+    "note": "The handler of hooksInstallCommand (line 806) yields Config.NonEmptyString(\"SHELL\") in its own body at line 854 and probes that shell for adhere on the next lines, as the rule's Never reads a Config in the function that uses it; no config service's layer holds the read. The process.env.GITHUB_WORKSPACE at line 495 is not a Config primitive."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/create/oxlint-trial.ts",
+    "label": "real",
+    "note": "The exported types the trial modules pass between them declare ids and paths bare: AdhereTrialDraft.id and NativeTrialDraft.id (lines 23 and 31) are rule ids as string, and TrialFinding declares rule and file (lines 94 and 96) as string, with TrialRun's selectedFiles and reportPath beside them. The Diagnostic and Output schemas mirror oxlint's JSON, which the rule leaves out."
+  },
+  {
+    "rule": "data/variants-are-tagged-unions",
+    "file": "src/create/oxlint-trial.ts",
+    "label": "real",
+    "note": "TrialScope (lines 16-18) and TrialDraft with OxlintTrialDraft (lines 21-49) are hand-written unions of object types joined by a kind field, whose variants carry limit, source, options, or plugin, and are checked with draft.kind ===. trial.ts, trial-review.ts, and transcript-trial.ts import them, and the TrialRun a trial returns carries both."
+  },
+  {
+    "rule": "data/variants-are-tagged-unions",
+    "file": "src/create/oxlint.ts",
+    "label": "false",
+    "note": "Its one declared union, PluginCheck (lines 59-62), names verifyPlugin's own result, which only approvedPlugin in this file reads; though exported, no other module imports it. TestRuntime is a single interface, and the _tag results the wizard's steps return are object literals."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/create/oxlint.ts",
+    "label": "debatable",
+    "note": "verifyPlugin's tryPromise calls around node:fs/promises (lines 474-503) catch with failed, which hands an Error back as it is, but the Effect.catch at line 511 turns every such failure into a Failed result before it leaves the function. The git helper at line 531 wraps its failure in the tagged RuleNotCreated with a message rather than a Schema.Defect field. No raw error reaches a caller, yet none is wrapped as the rule's Must shows."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/create/trial-review.ts",
+    "label": "real",
+    "note": "TrialSubject, the interface the wizard hands to the trial loop, declares id, the rule's id, and root and store, directory paths, as bare strings (lines 75-80). FindingReview, which TrialOutcome returns to the wizard, declares where, a file:line reference, as a bare string and probability as a bare number."
+  },
+  {
+    "rule": "data/variants-are-tagged-unions",
+    "file": "src/create/trial-review.ts",
+    "label": "false",
+    "note": "Its exported unions joined by _tag, Approval<D> and TrialOutcome<D>, are generic types, which the rule leaves out. Previewed, Ran, and Advice are not exported: each is the result of one function in this module. FindingVerdict has no fields."
+  },
+  {
+    "rule": "errors/catch-defects-at-boundaries-only",
+    "file": "src/create/trial-review.ts",
+    "label": "false",
+    "note": "It catches no defect: previewOf, runOnce, inspect, and filterAdvice end in Effect.catch, which handles the typed failures of the trial and the agent and turns them into a Failed value with the message. There is no catchDefect, catchCause, or exit handling."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/create/trial.ts",
+    "label": "debatable",
+    "note": "The types with ids, such as TrialDraft and TrialFinding, are declared in oxlint-trial.ts and only re-exported here. What this file declares is TrialRunOptions, an options bag whose root and store are directory paths as bare strings, and the private Selection, whose paths are bare strings. Whether a function's options and a directory path count as a domain type's meaningful primitive is a judgment call."
+  },
+  {
+    "rule": "data/variants-are-tagged-unions",
+    "file": "src/create/wizard.ts",
+    "label": "false",
+    "note": "LoadedDraft, a union of two object types joined by _tag (lines 175-177), is exported but named only in this file, as loadedDraft's own result, which the rule leaves out. The Approved, Declined, and Unavailable objects that approveDraft and the approve callback build are literals, and Settings is a Schema.Struct."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/create/wizard.ts",
+    "label": "debatable",
+    "note": "git wraps a failed git process with `failed` (lines 124-128), which makes the tagged RuleNotCreated holding only the cause's message, not a Schema.Defect field. problemsOf turns a Bun.Transpiler error into a string that the next Effect.catch makes a problem line, so it goes no further."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "src/hooks.ts",
+    "label": "false",
+    "note": "No timeout, retry, or span is written in a body: installHooks gets its span from Effect.fn(\"hooks.install\") and Effect.scoped is passed after the generator. Its two Console.log yields print the command's result, Already installed or Installed, to the user; they are not log instrumentation."
+  },
+  {
+    "rule": "config/business-logic-depends-on-config-service",
+    "file": "src/hooks.ts",
+    "label": "real",
+    "note": "userDirectory reads Config.NonEmptyString for CLAUDE_CONFIG_DIR or CODEX_HOME, then HOME and USERPROFILE (lines 95-108), and installHooks yields it directly while deciding where to write hooks (lines 123 and 126). No config service or layer holds those reads."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/init.ts",
+    "label": "real",
+    "note": "writeScaffoldFile and installPackages run node:fs and a spawned package manager in Effect.tryPromise and catch with a plain `new Error` holding only the cause's message, so initProject fails with Error, not a tagged error with a Schema.Defect field. refreshReadme's error is flattened to a plain Error the same way."
+  },
+  {
+    "rule": "data/variants-are-tagged-unions",
+    "file": "src/install.ts",
+    "label": "real",
+    "note": "CatalogMatch (lines 248-254) is a hand-written union of two object types joined by a kind field, whose direct variant carries a rule and whose choose variant carries instructions and rules. matchOf returns it and cli.ts imports the type, so it is not a union inside one module."
+  },
+  {
+    "rule": "errors/defects-for-bugs",
+    "file": "src/instructions.ts",
+    "label": "false",
+    "note": "Its one typed error, InstructionsUnavailable, is raised when an instruction file holds adhere's reserved markers or AGENTS.md has malformed or duplicate markers: faults in the user's files, which the message tells them to fix. No bug or broken invariant of the code is typed."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/markdown.ts",
+    "label": "false",
+    "note": "It calls no external library: it parses a rule with regular expressions and Effect's own Schema. Its one Effect.mapError turns the front matter's Schema decode error into ConfigUnavailable, and every other failure is a ConfigUnavailable it makes itself."
+  },
+  {
+    "rule": "basics/gen-for-sequencing",
+    "file": "src/mechanical.ts",
+    "label": "false",
+    "note": "tallyProjectRules is a generator under Effect.fn. Inside its Effect.forEach, one Effect.flatMap passes the tally key to cache.tally and an Effect.map makes the result with the pure talliedOf; the flatMap's callback holds no further step, which the rule leaves out of scope."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/oxlint/catalog.ts",
+    "label": "real",
+    "note": "OxlintRule declares id, the rule ID a config names it by, and docsUrl, a URL, as bare Schema.String (lines 44 and 51), and oxlintRule and oxlintRuleIds take and return that id as a plain string. The schema is adhere's own stored snapshot, written by its script with its own field names and passed between its modules, not a mirror of oxlint's output."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/providers/post.ts",
+    "label": "debatable",
+    "note": "post catches what fetch throws and rethrows a RequestFailed, an Error subclass with a hand-written _tag that keeps only the cause's message and status 0; it has no Schema.Defect field. The error is not passed through raw, and this is Promise code behind the provider contract with no Effect error channel, so whether a message-only wrapper breaks the rule is a judgment call."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/readme.ts",
+    "label": "debatable",
+    "note": "readOptional, the writeFile call in refreshReadme, and git wrap node:fs and git failures in the tagged ReadmeUnavailable, whose only field is a message built from the cause, rather than a Schema.Defect field. Nothing passes through raw, so whether a message in place of the defect breaks the rule is a judgment call."
+  },
+  {
+    "rule": "basics/gen-for-sequencing",
+    "file": "src/rules.ts",
+    "label": "debatable",
+    "note": "loadAdhereRuleSet, otherwise a generator, hands ruleFilesIn's result to one Effect.flatMap (line 209) whose block callback returns an Effect.forEach over the files, each read through Effect.map(readRule(...)). It is a single flatMap, which the rule leaves out when it sits in a flat pipe, but its callback holds the next step in nested callbacks rather than yield*, so whether that counts is a judgment call."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "src/services/AdhereConfig.ts",
+    "label": "debatable",
+    "note": "AdhereConfigLive's Effect.gen yields Effect.logDebug (line 193) and Effect.logWarning (lines 226 and 242) as steps of its body; it has no timeout or retry, and its spans come from Effect.fn. The rule lists logging, but the warnings depend on values the body computes, and the preset's own gen-for-sequencing Must yields a log in a gen body the same way, so whether these count is a judgment call."
+  },
+  {
+    "rule": "config/business-logic-depends-on-config-service",
+    "file": "src/services/AuditCache.ts",
+    "label": "debatable",
+    "note": "AuditCacheAt reads Config.NonEmptyString(\"XDG_CACHE_HOME\") inside AuditCache's own layer (line 358), to find the personal cache directory. That is a service's layer and not a business function like the Never's, but AuditCache is a cache, not a config service, so whether the read belongs in a separate config service is a judgment call."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/services/Credentials.ts",
+    "label": "real",
+    "note": "ApiKey is a checked Schema.String with no brand (line 11), and it is what the stored SavedCredentials record keeps as apiKey and openaiApiKey; the Credentials contract hands both keys out as Redacted<string>, and the credentials file's path as a bare string. Nothing in the types tells the TypeSafe key from the OpenAI one."
+  },
+  {
+    "rule": "errors/catch-defects-at-boundaries-only",
+    "file": "src/services/Credentials.ts",
+    "label": "false",
+    "note": "It catches no defect: every handler is an Effect.mapError that turns a typed file, config, or decode error into CredentialsUnavailable, and the one Effect.orDie in write raises a defect rather than catching one."
+  },
+  {
+    "rule": "basics/gen-for-sequencing",
+    "file": "src/services/Jev.http.ts",
+    "label": "debatable",
+    "note": "askProvider runs its steps, pace, the provider call, and decoding the answers, as one flat pipe with Effect.andThen (line 142) and Effect.flatMap (line 158), and answersAbout passes hooked's body to answersTo with one flatMap (line 295). No callback holds a further chain as the Never's does, but askProvider has two sequencing steps in its pipe rather than a single one, so whether it counts is a judgment call."
+  },
+  {
+    "rule": "config/secrets-are-redacted",
+    "file": "src/services/Jev.ts",
+    "label": "false",
+    "note": "It reads no config at all: it declares the Jev service and its errors and builds request bodies. The word token appears only in tokensOf and the context sizes, which count model tokens."
+  },
+  {
+    "rule": "errors/catch-defects-at-boundaries-only",
+    "file": "src/services/Jev.ts",
+    "label": "false",
+    "note": "It catches nothing: the file declares the Jev service and its error classes and builds and splits request bodies with plain functions, with no catchDefect, catchCause, or any other handler."
+  },
+  {
+    "rule": "config/tests-provide-values-directly",
+    "file": "src/services/SourceReads.test.ts",
+    "label": "false",
+    "note": "Its only environment setting is vi.stubEnv of ADHERE_TYPESCRIPT_PACKAGE (lines 1186 to 1211), in the test of the compiler handoff itself: the variable unset, naming the right package, and naming a wrong manifest. That test's subject is how the value is read and validated, which the rule leaves out of scope; no other test sets the environment or a ConfigProvider."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/services/SourceReads.ts",
+    "label": "debatable",
+    "note": "attempt (line 348) wraps what the native TypeScript SDK, NativeLsp, and node:fs reject with in the tagged WalkUnavailable, whose only field is a message built from the cause, rather than a Schema.Defect field. Nothing reaches the error channel raw, so whether a message in place of the defect breaks the rule is a judgment call."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "src/services/SourceWalker.ts",
+    "label": "debatable",
+    "note": "listRoot's generator body yields Effect.logDebug(`listed ${root}: ...`) as a step of its own, while readFile attaches its Effect.logTrace with .pipe(Effect.tap(...)) and the spans come from Effect.fn; there is no timeout or retry. The rule lists logging, but the preset's own gen-for-sequencing Must yields a log in a gen body the same way, so whether listRoot's line counts is a judgment call."
+  },
+  {
+    "rule": "errors/catch-defects-at-boundaries-only",
+    "file": "src/walk.ts",
+    "label": "false",
+    "note": "It catches no defect: entryOf's Effect.match turns a failed fs.readLink into a directory entry and its Effect.catchIf turns a NotFound PlatformError into a skipped entry, both typed failures."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "src/workflows/audit.ts",
+    "label": "debatable",
+    "note": "Generator bodies yield logs as steps of their own: Effect.logTrace in planFile (line 593), Effect.logDebug in omitReferences, judgeFile, auditFile and pruneCache (lines 907, 950, 985, 1093, 1146). auditFile also attaches a log the rule's way, Effect.timed(judging).pipe(Effect.tap(...), Effect.annotateLogs(...)), spans come from Effect.fn, and there is no timeout or Schedule retry. The rule lists logging, but the preset's own gen-for-sequencing Must yields a log in a gen body the same way, so whether the yielded logs count is a judgment call."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/workflows/transcript-hook.ts",
+    "label": "false",
+    "note": "Its one schema with an id, HookEvent with session_id and agent_id as Schema.String, mirrors the event Claude Code and Codex send on stdin, which the rule leaves out. HookUnreadable holds only a message, and the paths and keys in answerHook are local variables and parameters."
+  },
+  {
+    "rule": "config/business-logic-depends-on-config-service",
+    "file": "src/workflows/transcript-import.ts",
+    "label": "real",
+    "note": "importTranscripts, the import workflow itself, yields Config.NonEmptyString(variable) for CLAUDE_CONFIG_DIR, CODEX_HOME or OMP_AGENT_DIR inside its loop over harnesses, as the rule's Never reads Config.String in sendInvoice; no config service's layer reads them."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/workflows/transcript-import.ts",
+    "label": "real",
+    "note": "The Discovered interface declares sessionId, a harness session's id that importTranscripts hands on to saveTranscriptRun to be stored, as a bare string, and ImportOptions and ImportSummary, the exported workflow's contract, declare the store directory as a bare string. Row and the parse functions' block shapes mirror the harnesses' log payloads and do not count."
+  },
+  {
+    "rule": "errors/wrap-external-errors",
+    "file": "src/workflows/transcript-import.ts",
+    "label": "debatable",
+    "note": "readHead's Effect.tryPromise around node:fs/promises open and read has catch: () => undefined and then Effect.orElseSucceed, so that error is dropped, not passed on. importTranscripts does declare PlatformError.PlatformError in its error channel, letting file system failures from the store reach callers unwrapped; the rule's Must wraps Effect's own HttpClient error, so whether Effect's PlatformError is an external library's error that must be wrapped is where readers would differ."
+  },
+  {
+    "rule": "data/brand-meaningful-primitives",
+    "file": "src/workflows/transcript-runs.ts",
+    "label": "real",
+    "note": "SaveTranscriptOptions declares id, a run's id, and sessionId as bare strings, and KeptTranscript declares id as a bare string, both exported interfaces other modules call with and receive; ExcerptFileSchema, a stored record, declares rule, a rule id, as Schema.String."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "src/workflows/transcript.ts",
+    "label": "debatable",
+    "note": "judgeWindow's Effect.gen yields Effect.logDebug(`transcript lines ...: too long for Jev`) inside its body before returning skipped; its span comes from Effect.fn, its catchTag recoveries are piped, and there is no timeout or retry. The rule lists logging, but the preset's own gen-for-sequencing Must yields a log in a gen body the same way, so whether this line counts is a judgment call."
+  },
+  {
+    "rule": "basics/gen-for-sequencing",
+    "file": "src/workspaces.ts",
+    "label": "false",
+    "note": "No flatMap sits inside another's callback. children in workspacePackagesOf is one flat pipe with a single Effect.flatMap into Effect.filter, and expand's last branch is a single Effect.flatMap whose callback holds one Effect.forEach under a pure Effect.map, which the rule puts out of scope; the steps that follow one another, in expand's `**` branch and the two Effect.fn bodies, are written with yield*."
+  },
+  {
+    "rule": "basics/instrument-with-pipe",
+    "file": "testing/test-clock-for-time#3",
+    "label": "false",
+    "note": "A test, which this rule skips since it does not say `tests`. Its Effect.timed around health.ping measures the round trip for the assertion; it adds no timeout, retry, log, or span."
   }
 ]

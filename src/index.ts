@@ -15,6 +15,7 @@ export { findContradictions, formatContradictions, type Contradiction } from "#c
 export { cloudflare, type CloudflareOptions } from "#providers/cloudflare.ts";
 export { jev, type JevOptions } from "#providers/jev.ts";
 export { openai, type OpenAIOptions } from "#providers/openai.ts";
+export { openrouter, type OpenRouterOptions } from "#providers/openrouter.ts";
 export {
   type Answered,
   type AskOptions,
