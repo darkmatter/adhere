@@ -2,15 +2,45 @@
 title: "Install"
 ---
 
-Install the standalone executable. It needs no Node or Bun, and runs in any
-directory, inside a repo or not:
+The standalone executable needs neither Node nor Bun and runs inside or outside
+a repo. It does not include the TypeScript compiler, so use the
+[npm package](#npm-package) for [type-aware audits](/adhere/state-hooks/#what-jev-reads).
+
+## Homebrew (macOS and Linux)
+
+On arm64 or x64, add the tap from adhere's own repository, then install:
+
+```sh
+brew tap darkmatter/adhere https://github.com/darkmatter/adhere.git
+brew install darkmatter/adhere/adhere
+```
+
+To update:
+
+```sh
+brew upgrade darkmatter/adhere/adhere
+```
+
+## Shell installer (macOS and Linux)
+
+The [install script](https://github.com/darkmatter/adhere/blob/main/scripts/install.sh)
+downloads your platform's executable from the
+[latest release](https://github.com/darkmatter/adhere/releases/latest):
 
 ```sh
 curl -fsSL https://github.com/darkmatter/adhere/raw/main/scripts/install.sh | sh
 ```
 
-It installs to `~/.local/bin`. If your shell can't find `adhere` afterwards, add
-that directory to your `PATH`.
+Run it again to update. It installs to `~/.local/bin`; add that directory to
+your `PATH` if your shell can't find `adhere`.
+
+## Windows x64
+
+Download `adhere-Windows-x86_64.exe` from the
+[latest release](https://github.com/darkmatter/adhere/releases/latest).
+To update, replace the executable with the new download.
+
+## npm package
 
 To pin adhere's version in a repo, so the team and CI run the same one, add it
 as a dev dependency and run it from the package:
@@ -24,17 +54,9 @@ With npm or pnpm, add it the same way and run `npm exec adhere` or
 `pnpm exec adhere`. The package is `@drkmttr/adhere`: `adhere` on npm is an
 unrelated package.
 
-- The package includes the TypeScript compiler that
-  [type awareness](/adhere/state-hooks/#what-jev-reads) needs. The standalone executable does not,
-  so it runs every audit except type-aware ones.
-- The [install script](https://github.com/darkmatter/adhere/blob/main/scripts/install.sh) puts this machine's executable from
-  the [latest release](https://github.com/darkmatter/adhere/releases/latest) in
-  `~/.local/bin`. Run it again to update. The executable is built for macOS and
-  Linux, on arm64 and x64, and for Windows x64: download
-  `adhere-Windows-x86_64.exe` from the release.
 - adhere sends each file it judges to Jev at `api.typesafe.ai`, with what it
-  [reads](/adhere/state-hooks/#what-jev-reads) beside it, authenticated with a TypeSafe AI API
-  key.
+  [reads](/adhere/state-hooks/#what-jev-reads) beside it, authenticated with a
+  TypeSafe AI API key.
 
 ## Login
 

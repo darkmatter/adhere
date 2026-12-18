@@ -87,6 +87,25 @@ jobs:
           # release-it's version bump, so its executables report the previous version.
           # A rerun replaces what an earlier attempt uploaded.
           gh release upload "$TAG_NAME" dist/release/* --clobber
+      - name: Update the Homebrew formula
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          # The formula tracks stable releases only; prerelease/build tags leave it alone.
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Skipping the Homebrew formula for non-stable tag $TAG_NAME."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bun scripts/npm-packages.ts homebrew "$TAG_NAME"
+          if git diff --quiet -- Formula/adhere.rb; then
+            echo "The Homebrew formula is already at $TAG_NAME."
+          else
+            git add Formula/adhere.rb
+            git commit -m "chore(homebrew): update adhere to $TAG_NAME"
+            git push origin HEAD:main
+          fi
       - name: Publish the platform packages
         run: |
           # npm publishes from this Bun-managed checkout; --force bypasses its devEngines check.
