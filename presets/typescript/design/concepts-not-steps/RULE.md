@@ -14,9 +14,10 @@ does not apply.
 
 These are not steps: a workflow that composes concept modules into one
 complete operation, an entry point such as a route handler or a CLI command, a
-React component, a parameter typed as another module's concept, and an
-operation that returns its own module's type, even when a flow passes the
-result straight to another operation.
+React component, and a parameter typed as another module's concept. Returning
+a type the module defines is not by itself a sign of a step, even when a flow
+passes the result straight to another operation, but it does not cancel a
+sign the function shows, such as a parameter of a flow's context type.
 
 ## Should
 
