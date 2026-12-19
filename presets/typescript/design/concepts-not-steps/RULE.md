@@ -1,12 +1,16 @@
 ---
-description: A module that other files import should define one concept, a type and operations that take and return that type or other modules' types so that any flow can compose them, and should not hold one step of a particular flow, taking a context object only that flow builds, returning a value shaped only for the flow's next step, or calling that next step itself.
+description: A module should define one concept, a type and operations that take and return that type or other modules' types so that any flow can compose them, and should not hold one step of a particular flow, which its own code shows by taking a context object named for or imported from that flow, returning that context with fields added, or calling the flow's next step itself.
 level: warning
 include: {"names": ["*.ts", "*.tsx", "*.mts", "*.cts"]}
 ---
 
 A step works only where one flow calls it, so a second flow that needs the
 same work has to copy it or reach into the first flow's files. The rule judges
-what a file holds, not its name or its directory.
+what a file holds, not its name or its directory, and only what the file
+itself shows. Who imports a module and how callers use its results are not
+in the file, so a function is a step only when its own parameters, return
+value, or calls show the coupling to one flow. When they do not, the rule
+does not apply.
 
 These are not steps: a workflow that composes concept modules into one
 complete operation, an entry point such as a route handler or a CLI command, a
