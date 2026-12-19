@@ -1,4 +1,4 @@
-import type { SavedKey } from "#providers/provider.ts";
+import { SAVED_KEYS, type SavedKey } from "#providers/provider.ts";
 import { Config, Context, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect";
 
 /** No key to send, or the saved key cannot be read or written. */
@@ -10,10 +10,14 @@ export class CredentialsUnavailable extends Schema.TaggedError<CredentialsUnavai
 /** An API key is one word: a space or a second line is a bad paste. */
 const ApiKey = Schema.String.pipe(Schema.check(Schema.isPattern(/^\S+$/)));
 
-/** What `adhere login` saves: TypeSafe AI's key, and with `--openai`, OpenAI's. */
+/**
+ * What `adhere login` saves: TypeSafe AI's key, OpenAI's, and OpenRouter's,
+ * each once it was added.
+ */
 class SavedCredentials extends Schema.Class<SavedCredentials>("SavedCredentials")({
   apiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
   openaiApiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
+  openrouterApiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
 }) {}
 
 const SavedCredentialsJson = Schema.fromJsonString(SavedCredentials);
@@ -38,9 +42,16 @@ export const KEYS = {
     variable: "OPENAI_API_KEY",
     label: "OpenAI API key",
     said: "OpenAI API key",
-    missing: "No OpenAI API key. Run `adhere login --openai` to save one, or set OPENAI_API_KEY.",
+    missing: "No OpenAI API key. Run `adhere login` to save one, or set OPENAI_API_KEY.",
+    absent: (file: string) => `${file} holds no OpenAI API key. Run \`adhere login\` to save one.`,
+  },
+  openrouter: {
+    variable: "OPENROUTER_API_KEY",
+    label: "OpenRouter API key",
+    said: "OpenRouter API key",
+    missing: "No OpenRouter API key. Run `adhere login` to save one, or set OPENROUTER_API_KEY.",
     absent: (file: string) =>
-      `${file} holds no OpenAI API key. Run \`adhere login --openai\` to save one.`,
+      `${file} holds no OpenRouter API key. Run \`adhere login\` to save one.`,
   },
 } as const satisfies Record<SavedKey, unknown>;
 
@@ -54,7 +65,9 @@ export class Credentials extends Context.Service<
     ) => Effect.Effect<Redacted.Redacted<string>, CredentialsUnavailable>;
     /** Where the saved keys live, whether or not there are any. */
     readonly file: Effect.Effect<string, CredentialsUnavailable>;
-    /** Saves `name`'s key for later runs, beside the other, readable only by the user. */
+    /** Which keys are saved, by name, in the order of `SAVED_KEYS`: none without a file. Never the keys themselves. */
+    readonly saved: Effect.Effect<ReadonlyArray<SavedKey>, CredentialsUnavailable>;
+    /** Saves `name`'s key for later runs, beside the others, readable only by the user. */
     readonly save: (
       name: SavedKey,
       apiKey: Redacted.Redacted<string>,
@@ -117,9 +130,9 @@ export const CredentialsLive = Layer.effect(Credentials)(
         return (yield* fs.exists(target)) ? yield* fs.readFileString(target) : undefined;
       }).pipe(Effect.mapError((problem) => refused(`Cannot read ${target}: ${problem.message}`)));
       if (text === undefined) return undefined;
-      const { apiKey, openaiApiKey } = yield* Schema.decodeUnknownEffect(SavedCredentialsJson)(
-        text,
-      ).pipe(
+      const { apiKey, openaiApiKey, openrouterApiKey } = yield* Schema.decodeUnknownEffect(
+        SavedCredentialsJson,
+      )(text).pipe(
         Effect.mapError(() =>
           refused(
             `${target} does not hold keys as \`adhere login\` saves them. Fix it, or delete it and run \`adhere login\` again.`,
@@ -129,6 +142,7 @@ export const CredentialsLive = Layer.effect(Credentials)(
       return {
         ...(apiKey === undefined ? {} : { typesafe: apiKey }),
         ...(openaiApiKey === undefined ? {} : { openai: openaiApiKey }),
+        ...(openrouterApiKey === undefined ? {} : { openrouter: openrouterApiKey }),
       } satisfies Saved;
     });
 
@@ -139,10 +153,15 @@ export const CredentialsLive = Layer.effect(Credentials)(
         new SavedCredentials({
           ...(saved.typesafe === undefined ? {} : { apiKey: saved.typesafe }),
           ...(saved.openai === undefined ? {} : { openaiApiKey: saved.openai }),
+          ...(saved.openrouter === undefined ? {} : { openrouterApiKey: saved.openrouter }),
         }),
       ).pipe(Effect.orDie);
       yield* Effect.gen(function* () {
-        if (saved.typesafe === undefined && saved.openai === undefined) {
+        if (
+          saved.typesafe === undefined &&
+          saved.openai === undefined &&
+          saved.openrouter === undefined
+        ) {
           return yield* fs.remove(target, { force: true });
         }
         yield* fs.makeDirectory(path.dirname(target), { recursive: true, mode: 0o700 });
@@ -166,6 +185,11 @@ export const CredentialsLive = Layer.effect(Credentials)(
       return saved[name] ?? (yield* refused(absent(target)));
     });
 
+    const savedNames = Effect.gen(function* () {
+      const held: Saved = (yield* savedIn(yield* file)) ?? {};
+      return SAVED_KEYS.filter((name) => held[name] !== undefined);
+    });
+
     const save = Effect.fn("Credentials.save")(function* (
       name: SavedKey,
       apiKey: Redacted.Redacted<string>,
@@ -186,6 +210,6 @@ export const CredentialsLive = Layer.effect(Credentials)(
       return true;
     });
 
-    return Credentials.of({ key, file, save, remove });
+    return Credentials.of({ key, file, saved: savedNames, save, remove });
   }),
 );

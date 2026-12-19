@@ -68,7 +68,7 @@ import {
 import { renderInstructions } from "#instructions.ts";
 import { formatLinterCheck, tallyProjectRules } from "#mechanical.ts";
 import { type PresetName, presetNames } from "#presets.ts";
-import type { SavedKey } from "#providers/provider.ts";
+import { SAVED_KEYS } from "#providers/provider.ts";
 import {
   ReadmeUnavailable,
   standardsRepoOf,
@@ -913,49 +913,66 @@ const readApiKey = Effect.fn("login.readApiKey")(function* (label: string) {
   return Redacted.make(key);
 });
 
-/** `--openai`: the OpenAI key, for the `openai` provider, in place of TypeSafe AI's. */
-const openaiKey = Flag.Boolean("openai").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(
-    "The OpenAI API key, for a config whose provider is openai(), in place of the TypeSafe AI key Jev asks with.",
-  ),
-);
-
-/** Which saved key a command means, and how it names it: TypeSafe AI's by default. */
-const keyOf = (openai: boolean) => {
-  const name: SavedKey = openai ? "openai" : "typesafe";
-  return { name, ...KEYS[name] };
-};
-
-/** `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY, or with `--openai`, no OPENAI_API_KEY. */
-export const loginCommand = Command.make("login", { openai: openaiKey }, ({ openai }) =>
+/**
+ * `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY,
+ * OPENAI_API_KEY, or OPENROUTER_API_KEY. A terminal is asked which key, with
+ * TypeSafe AI's first, so Enter picks it. Piped input can answer no
+ * question, so the key it carries is TypeSafe AI's.
+ */
+export const loginCommand = Command.make("login", {}, () =>
   Effect.gen(function* () {
-    const { name, label, said } = keyOf(openai);
+    const stdio = yield* Stdio.Stdio;
+    const name = (yield* stdio.stdinIsTerminal)
+      ? yield* Prompt.run(
+          Prompt.Select({
+            message: "Which API key do you want to add?",
+            choices: SAVED_KEYS.map((key) => ({ title: KEYS[key].label, value: key })),
+          }),
+        )
+      : "typesafe";
+    const { label, said } = KEYS[name];
     const credentials = yield* Credentials;
     yield* credentials.save(name, yield* readApiKey(label));
     yield* Console.log(`Saved the ${said} to ${yield* credentials.file}.`);
   }),
 ).pipe(
   Command.withDescription(
-    "Save a TypeSafe AI API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without TYPESAFE_API_KEY. With --openai, save an OpenAI API key beside it instead, for the openai provider. Prompts for the key, or reads it from stdin when piped.",
+    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, or OpenAI's or OpenRouter's, for the openai and openrouter providers. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
   ),
   Command.provide(CredentialsLive),
 );
 
-/** `adhere logout`: delete a saved API key. */
-export const logoutCommand = Command.make("logout", { openai: openaiKey }, ({ openai }) =>
+/**
+ * `adhere logout`: delete a saved API key. The only saved key goes without a
+ * question. With more than one saved, a terminal is asked which; without a
+ * terminal the command refuses, and deletes nothing.
+ */
+export const logoutCommand = Command.make("logout", {}, () =>
   Effect.gen(function* () {
-    const { name, said } = keyOf(openai);
     const credentials = yield* Credentials;
     const file = yield* credentials.file;
-    const removed = yield* credentials.remove(name);
-    yield* Console.log(
-      removed ? `Deleted the ${said} saved in ${file}.` : `No ${said} is saved in ${file}.`,
-    );
+    const saved = yield* credentials.saved;
+    let [name] = saved;
+    if (name === undefined) return yield* Console.log(`No API key is saved in ${file}.`);
+    if (saved.length > 1) {
+      if (!(yield* (yield* Stdio.Stdio).stdinIsTerminal)) {
+        return yield* CredentialsUnavailable.make({
+          message: "Run `adhere logout` in a terminal to choose which key to delete.",
+        });
+      }
+      name = yield* Prompt.run(
+        Prompt.Select({
+          message: "Which saved API key do you want to delete?",
+          choices: saved.map((key) => ({ title: KEYS[key].label, value: key })),
+        }),
+      );
+    }
+    yield* credentials.remove(name);
+    yield* Console.log(`Deleted the ${KEYS[name].said} saved in ${file}.`);
   }),
 ).pipe(
   Command.withDescription(
-    "Delete the API key adhere login saved, or with --openai, the OpenAI one. TYPESAFE_API_KEY or OPENAI_API_KEY, when set, still applies.",
+    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY, when set, still applies.",
   ),
   Command.provide(CredentialsLive),
 );

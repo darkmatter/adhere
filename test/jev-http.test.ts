@@ -72,6 +72,7 @@ describe("jev over http", () => {
         Layer.succeed(Credentials, {
           key: () => Effect.succeed(Redacted.make("tsk_saved")),
           file: Effect.succeed("/config/adhere/credentials.json"),
+          saved: Effect.succeed([]),
           save: () => Effect.void,
           remove: () => Effect.succeed(false),
         }),
@@ -125,6 +126,7 @@ describe("jev over http", () => {
         Layer.succeed(Credentials, {
           key: () => key,
           file: Effect.succeed("/config/adhere/credentials.json"),
+          saved: Effect.succeed([]),
           save: () => Effect.void,
           remove: () => Effect.succeed(false),
         }),
@@ -171,6 +173,7 @@ describe("jev over http", () => {
         Layer.succeed(Credentials, {
           key: () => Effect.succeed(Redacted.make("tsk_saved")),
           file: Effect.succeed("/config/adhere/credentials.json"),
+          saved: Effect.succeed([]),
           save: () => Effect.void,
           remove: () => Effect.succeed(false),
         }),
@@ -225,6 +228,7 @@ describe("jev over http", () => {
         Layer.succeed(Credentials, {
           key: () => Effect.succeed(Redacted.make("tsk_saved")),
           file: Effect.succeed("/config/adhere/credentials.json"),
+          saved: Effect.succeed([]),
           save: () => Effect.void,
           remove: () => Effect.succeed(false),
         }),

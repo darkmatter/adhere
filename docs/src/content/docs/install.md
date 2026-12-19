@@ -39,19 +39,22 @@ unrelated package.
 ## Login
 
 ```sh
-adhere login             # prompts for the key, masking what you type
-adhere login < key.txt   # reads it from stdin instead
-adhere logout            # deletes the saved key
-adhere login --openai    # saves an OpenAI API key, for the openai provider
-adhere logout --openai   # deletes it, and only it
+adhere login             # asks which key to add, then for the key, masking what you type
+adhere login < key.txt   # saves a TypeSafe AI key read from stdin, without asking
+adhere logout            # deletes a saved key, asking which when more than one is saved
 ```
 
 - The key is saved to `~/.config/adhere/credentials.json`, or under
-  `$XDG_CONFIG_HOME` when that is set, readable only by you. An OpenAI key is
-  saved beside the TypeSafe AI one, for a config whose provider is
-  `openai()`; see [Providers](/adhere/providers/).
+  `$XDG_CONFIG_HOME` when that is set, readable only by you. An OpenAI key
+  and an OpenRouter key are saved beside the TypeSafe AI one, for a config
+  whose provider is `openai()` or `openrouter()`; see
+  [Providers](/adhere/providers/).
+- An OpenAI or OpenRouter key is added at the `adhere login` prompt, or passed
+  as `OPENAI_API_KEY` or `OPENROUTER_API_KEY`. With several keys saved,
+  `adhere logout` needs a terminal to ask which to delete: without one, it
+  stops and deletes nothing.
 - `TYPESAFE_API_KEY`, when set, takes precedence over the saved key, so CI can
   pass a key without a login. `OPENAI_API_KEY` does the same for the saved
-  OpenAI key.
+  OpenAI key, and `OPENROUTER_API_KEY` for the saved OpenRouter key.
 - The key is read only when a request is about to be sent. A run that the
   cache answers in full needs no key and no network.

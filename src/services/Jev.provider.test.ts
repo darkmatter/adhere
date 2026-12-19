@@ -74,6 +74,7 @@ const judged = (
                 ? Effect.succeed(Redacted.make("sk-saved"))
                 : Effect.die("a provider needs no TypeSafe key"),
             file: Effect.die("unused"),
+            saved: Effect.die("unused"),
             save: () => Effect.die("unused"),
             remove: () => Effect.die("unused"),
           }),
@@ -326,6 +327,7 @@ describe("a config's provider", () => {
                 Layer.succeed(Credentials, {
                   key: () => Effect.succeed(Redacted.make("sk-saved")),
                   file: Effect.die("unused"),
+                  saved: Effect.die("unused"),
                   save: () => Effect.die("unused"),
                   remove: () => Effect.die("unused"),
                 }),
