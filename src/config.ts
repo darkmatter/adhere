@@ -509,6 +509,8 @@ export interface ResolvedConfig {
 /** Command-line values that apply on top of the config file. */
 export interface Flags {
   readonly presets?: ReadonlyArray<PresetName>;
+  readonly both?: boolean;
+  readonly hook?: boolean;
   /** Replaces the config's global threshold. Per-rule thresholds still win. */
   readonly threshold?: number | undefined;
   /** Replaces the config's sufficiency threshold. */

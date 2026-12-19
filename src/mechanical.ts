@@ -40,8 +40,11 @@ export const tallyProjectRules = Effect.fn("mechanical.tally")(function* (
   return yield* Effect.forEach(
     entries.filter((entry) => entry.preset === undefined && typeOf(entry.rule) === "code"),
     (entry) =>
-      Effect.map(Effect.flatMap(tallyKeyOf(model, entry.rule), cache.tally), (tally) =>
-        talliedOf(entry, tally),
+      Effect.map(
+        Effect.flatMap(tallyKeyOf(model, entry.rule), (key) =>
+          cache.tally(key, entry.personal === true),
+        ),
+        (tally) => talliedOf(entry, tally),
       ),
   );
 });

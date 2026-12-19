@@ -1,3 +1,5 @@
+import { typeOf } from "#config.ts";
+import { globalRuleSet } from "#rules.ts";
 import { AdhereConfig } from "#services/AdhereConfig.ts";
 import { sha256 } from "#services/AuditCache.ts";
 import { failing } from "#workflows/audit.ts";
@@ -112,6 +114,9 @@ export const answerHook = Effect.fn("transcript.hook")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.resolve();
+  // User-wide hooks also fire in code-only projects. Don't retain a turn we can't judge.
+  const rules = config.scopedRules ?? globalRuleSet(config.rules, root);
+  if (!rules.some(({ rule }) => typeOf(rule) === "transcript")) return;
   const project = yield* projectTemp(root);
   const key = yield* sha256(`${event.session_id}\u0000${event.agent_id ?? ""}`);
   const session = path.join(project, "sessions", key.slice(0, 16));

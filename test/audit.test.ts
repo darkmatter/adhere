@@ -35,7 +35,7 @@ import {
 
 import { type ScannedFile } from "../src/models/Audit.ts";
 import { AdhereConfig } from "../src/services/AdhereConfig.ts";
-import { AuditCache, CacheEntry, type Live } from "../src/services/AuditCache.ts";
+import { type Answers, AuditCache, CacheEntry, type Live } from "../src/services/AuditCache.ts";
 import { Credentials } from "../src/services/Credentials.ts";
 import { JevLive } from "../src/services/Jev.http.ts";
 import { SourceReads, SourceReadsLive } from "../src/services/SourceReads.ts";
@@ -59,6 +59,7 @@ import {
   render,
 } from "../src/workflows/audit.ts";
 import { describePlan, sendQuestion } from "../src/workflows/format.ts";
+import type { RuleSet } from "../src/rules.ts";
 
 describe("pipeline", () => {
   const execute = (
@@ -1505,6 +1506,35 @@ describe("pipeline", () => {
     expect(pruned[0]?.hashes).toEqual(
       new Set([...plan.files.map((file) => file.hash), ...plan.unjudged]),
     );
+  });
+
+  it("keeps different answers for identical personal and project rules across runs", async () => {
+    const scopedRules: RuleSet = [
+      { id: "a", rule: a, scope: "/repo" },
+      { id: "user/a", rule: a, scope: "/repo", personal: true },
+    ];
+    const stores = new Map<boolean, Answers>();
+    const cache = Layer.succeed(AuditCache, {
+      get: (_hash, _path, personal) => Effect.succeed(stores.get(!!personal) ?? {}),
+      put: (_hash, answers, personal) =>
+        Effect.sync(() => {
+          stores.set(!!personal, answers);
+        }),
+      tally: () => Effect.succeed(undefined),
+      putTally: () => Effect.void,
+      prune: () => Effect.succeed(0),
+    });
+    const plan = () => planOf({ rules: { a }, files: [source], cache, scopedRules });
+    const jev = recordingJev({ judge: { a: 0.9, "user/a": 0.2 }, locate: { a: 2 } });
+    const first = await execute(await plan(), jev.layer, cache);
+    expect(first.findings).toEqual([findingA]);
+    const warm = await execute(await plan(), jev.layer, cache);
+    expect(warm.cached).toBe(1);
+    expect(warm.findings).toEqual([findingA]);
+    stores.delete(true);
+    const partial = await plan();
+    expect(partial.cached).toBe(1);
+    expect(Object.keys(partial.files[0]!.pending)).toEqual(["user/a"]);
   });
 
   it("re-judges what an earlier question judged, and a rule that gains code never to write", async () => {
