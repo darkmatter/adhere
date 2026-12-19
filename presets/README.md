@@ -19,6 +19,8 @@ it may be less accurate until a declared read is enabled.
 ## typescript
 
 - **Source.** The TypeScript Handbook and the Google TypeScript Style Guide.
+  `design/concepts-not-steps` follows Parnas's
+  [On the Criteria To Be Used in Decomposing Systems into Modules](https://doi.org/10.1145/361598.361623).
 - **Checked by a linter instead.** The preset has no rules for these, since
   typescript-eslint and ESLint check them exactly: unhandled promises
   (`no-floating-promises`), throwing non-errors (`only-throw-error`), `any`
@@ -27,6 +29,7 @@ it may be less accurate until a declared read is enabled.
 
 - [`typescript/async/concurrent-independent-work`](./typescript/async/concurrent-independent-work/RULE.md): Independent awaited calls run concurrently, not one after another.
 - [`typescript/async/network-calls-have-timeouts`](./typescript/async/network-calls-have-timeouts/RULE.md): HTTP requests carry a timeout or an abort signal.
+- [`typescript/design/concepts-not-steps`](./typescript/design/concepts-not-steps/RULE.md): Modules define a type and its operations, not one step of a flow.
 - [`typescript/design/no-argument-mutation`](./typescript/design/no-argument-mutation/RULE.md): Functions return changed copies instead of mutating arguments.
 - [`typescript/errors/no-swallowed-errors`](./typescript/errors/no-swallowed-errors/RULE.md): Caught errors are handled, rethrown, or returned as failures.
 - [`typescript/errors/release-on-every-path`](./typescript/errors/release-on-every-path/RULE.md): Acquired resources are released on every path, including errors.
