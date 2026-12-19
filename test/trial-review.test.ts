@@ -24,6 +24,8 @@ describe("trial review", () => {
       cancelledStatus: "Not written.",
       acceptedStatus: "Trialled on 2 files: 1 finding.",
       evidence: expect.stringContaining("- false-positive — this is a test helper: src/a.ts:4"),
+      transcriptStatus: "Trialled on 1 transcript: 1 finding.",
+      transcriptEvidence: expect.stringContaining("all kept transcripts; 1 transcript selected."),
       adherePrompt: expect.stringContaining("- false-positive — this is a test helper: src/a.ts:4"),
       pluginPrompt: expect.stringContaining("- false-positive — this is a test helper: src/a.ts:4"),
       nativePrompt: expect.stringContaining("- false-positive — this is a test helper: src/a.ts:4"),

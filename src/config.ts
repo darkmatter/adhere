@@ -371,13 +371,18 @@ export const AdhereConfig = Schema.Struct({
         description:
           "Tokens of transcript per check, at three bytes a token. 1,000 to 16,000; defaults to 8,000.",
       }),
-      keep: Schema.optionalKey(Schema.Natural).annotate({
-        description: "How many checks the temp directory keeps. Defaults to 20; 0 keeps none.",
+      maxMb: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+        description:
+          "Space in MiB for raw transcripts. Defaults to 50; 0 keeps none. Violations are always kept.",
+      }),
+      excerpts: Schema.optionalKey(Schema.Literals(["user", "project"])).annotate({
+        description:
+          "Where to save labeled excerpts: user-local by default, or project for .adhere/excerpts/.",
       }),
     }),
   ).annotate({
     description:
-      "How `adhere lint --type transcript` judges a transcript. `every`, 1,000 to 16,000 and 8,000 by default, is the tokens of transcript per check, at three bytes a token: a transcript is judged in windows this long, or of 255 lines with text when those come first, each beside up to half as much of what came before it, and an agent hook checks each time a window fills and when the agent stops. `keep`, 20 by default, is how many checks keep the text they judged and their report in the system temp directory; 0 keeps none.",
+      "How transcript lint and hooks check and store turns. Windows end after `every` tokens (three bytes per token) or 255 nonblank lines, with up to half a window of earlier context. Hooks check full windows and the remainder at Stop. `maxMb` bounds user-local raw history; violations are kept permanently. `excerpts` can opt labeled excerpts into this project.",
   }),
 });
 
@@ -388,6 +393,8 @@ export const RULES_DIRECTORY = `${ADHERE_DIRECTORY}/rules`;
 /** Where a repo keeps the Markdown instruction files postinstall renders into AGENTS.md. */
 export const INSTRUCTIONS_DIRECTORY = `${ADHERE_DIRECTORY}/instructions`;
 export const CACHE_DIRECTORY = `${ADHERE_DIRECTORY}/cache`;
+/** Where a project can opt in to keeping labeled transcript excerpts. */
+export const EXCERPTS_DIRECTORY = `${ADHERE_DIRECTORY}/excerpts`;
 /** Where a config may live, relative to the working directory. Exactly one may exist. */
 export const CONFIG_FILES = [
   `${ADHERE_DIRECTORY}/config.ts`,
@@ -468,7 +475,7 @@ export const DEFAULT_READS: typeof Reads.Type = ["workspacePackages"];
 export const DEFAULT_MAX_SYMBOL_DOCUMENTATION_LENGTH = 256;
 export const DEFAULT_MAX_SYMBOL_LENGTH = 256;
 export const DEFAULT_TRANSCRIPT_EVERY = 8_000;
-export const DEFAULT_TRANSCRIPT_KEEP = 20;
+export const DEFAULT_TRANSCRIPT_MAX_MB = 50;
 
 /** A config with its presets folded in and every default applied. */
 export interface ResolvedConfig {
@@ -502,8 +509,11 @@ export interface ResolvedConfig {
   readonly workspacePackages?: Readonly<Record<string, string>>;
   /** Per workspace package, the workspace packages that depend on it, when reads names `dependents`. */
   readonly workspaceDependents?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  /** Tokens of transcript per check, and how many checks the temp directory keeps. */
-  readonly transcript: { readonly every: number; readonly keep: number };
+  readonly transcript: {
+    readonly every: number;
+    readonly maxMb: number;
+    readonly excerpts: "user" | "project";
+  };
 }
 
 /** Command-line values that apply on top of the config file. */
@@ -511,6 +521,8 @@ export interface Flags {
   readonly presets?: ReadonlyArray<PresetName>;
   readonly both?: boolean;
   readonly hook?: boolean;
+  /** True when running `lint --type transcript`, so an empty project exits 0 instead of refusing to load. */
+  readonly transcript?: boolean;
   /** Replaces the config's global threshold. Per-rule thresholds still win. */
   readonly threshold?: number | undefined;
   /** Replaces the config's sufficiency threshold. */
@@ -592,7 +604,8 @@ export const resolveConfig = (
       config.maxSymbolDocumentationLength ?? DEFAULT_MAX_SYMBOL_DOCUMENTATION_LENGTH,
     transcript: {
       every: config.transcript?.every ?? DEFAULT_TRANSCRIPT_EVERY,
-      keep: config.transcript?.keep ?? DEFAULT_TRANSCRIPT_KEEP,
+      maxMb: config.transcript?.maxMb ?? DEFAULT_TRANSCRIPT_MAX_MB,
+      excerpts: config.transcript?.excerpts ?? "user",
     },
   };
 };

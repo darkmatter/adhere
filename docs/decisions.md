@@ -463,22 +463,29 @@ the rules' examples, under a line saying what to do with it. It is cut at
 answer and Claude Code cuts it at 10,000 characters, and a cut reason names
 the run's full report.
 
-## The last transcript checks stay in the temp directory
+## Transcript history stays outside the repo in a persistent user folder
 
-Each transcript check writes the text it judged and its report to
-`<temp>/adhere-<uid>/<project>-<hash>/runs/`, keeping the newest
-`transcript.keep`, 20 by default, so what a hook told an agent can be read
-afterwards; 0 keeps none. A hook's run also keeps the prompt and the reply it
-printed, and a hook writes a run only when it checked a window. adhere creates
-the folder for the user alone, since its text may be secret, but does not
-check who owns or can open one that already exists: the temp directory's
-safety is the system's concern, not adhere's. Windows has no user id, so there
-the folder is `adhere/`.
-adhere prunes only `runs/`. A session's folder keeps its last prompt, and the
-text of its turn until the agent stops or the next prompt arrives; the folder
-stays until the system clears its temp directory. A transcript check writes
-nothing in the repository: `.adhere/reports/` and the cache stay as the
-last file audit left them.
+Kept transcripts live under `$XDG_DATA_HOME/adhere/transcripts/<project>-<hash>/`
+(or `~/.local/share/adhere/transcripts/`), created with mode `0700` and files
+with mode `0600`. Moving kept history out of the system temp directory lets it
+survive reboots while keeping potentially secret tool output out of the
+repository. In-flight hook turn buffers (`sessions/`) stay in the temp directory:
+the turn text and claims clear when a turn ends, while `prompt.txt` and the
+session folder remain until the system clears temp. As before, adhere does not
+check who owns an existing temp directory.
+Retention separates raw transcripts from violations and eval excerpts:
+
+- **Raw transcripts (`transcripts/`):** one folder per turn, pruned oldest-first
+  by a simple size cap (`transcript.maxMb`, 50 MiB by default; `0` keeps none).
+  A size cap rather than an age window preserves history when a user is away
+  from a repo for weeks. This replaces the old 20-check `transcript.keep` count.
+- **Violations (`violations/`):** turns where a transcript rule reported a
+  finding are stored separately and never pruned by `transcript.maxMb`.
+- **Labeled excerpts (`excerpts/`):** excerpts the user marks as expected
+  violations or non-violations during `adhere rules create` are saved for future
+  evals. They stay in the user folder by default (`transcript.excerpts: "user"`)
+  so transcript snippets are never committed accidentally; projects can opt in
+  with `transcript.excerpts: "project"` to store them in `.adhere/excerpts/`.
 
 ## Transcript hooks require explicit installation
 
@@ -492,12 +499,40 @@ approval for automatic checks in any project. The installer warns before
 selection: configs and rules can be executable TypeScript, and Codex can
 run user hooks even in an untrusted project. Without a config, hooks read
 only personal and root rules to avoid walking an arbitrary directory tree on
-every tool call. Without transcript rules, hooks retain nothing.
+every tool call. When a project has no transcript rules yet, neither
+`adhere lint --type transcript` nor `--hook` errors: both exit 0 without calling
+Jev, and both still record the raw turn locally (subject to `transcript.maxMb`)
+so history is ready when the user writes their first transcript rule. With
+user-wide hooks, this means raw turns are recorded locally for every directory an
+agent works in (each directory bounded by `transcript.maxMb`; violations uncapped),
+and never sent to Jev.
 
 An agent's login shell can reset `PATH`. Project settings can be shared,
 so they use `adhere` by name and the installer warns if the login shell
 can't find it. User settings pin the executable's absolute path instead.
 Reinstalling updates that path if the executable moves.
+
+## Offline transcript import and `adhere rules create` for transcripts
+
+Live hooks stay on the hook protocol rather than reading harness logs. For
+offline history and bootstrapping a project's first transcript rule,
+`adhere transcripts import` reads known local session locations (Claude Code,
+Codex, and omp), matches turns belonging to the current repository, normalizes
+them through the exact same turn formatter hooks use, and writes them
+idempotently into the project's raw transcript store. Because those log schemas
+are internal and can drift across harness releases, the importer parses
+best-effort and skips unrecognized records cleanly.
+
+`adhere rules create` always asks whether a new rule judges code or an agent
+transcript, putting the agent's suggestion and reason first. For a transcript
+rule it skips Oxlint, `RULE.ts`, and file-context steps; offers to import local
+sessions if no history is kept yet; asks the agent (with its working directory
+set to the project's transcript store so read-only agent sandboxes can open the
+files) to select excerpts from `violations/` first, then `transcripts/`; drafts
+a `type: transcript` `RULE.md`; and trials it against kept turns with the trial
+report written inside the private store rather than `.adhere/trial/`. Every
+example verdict and trial finding verdict (`correct` or `false-positive`) is
+saved to the labeled excerpts store when the rule is written.
 
 ## Personal rules are defaults, not shared project state
 

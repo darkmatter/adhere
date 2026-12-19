@@ -1,4 +1,5 @@
 /** Bun-only checks for `adhere rules create`, run as a subprocess by create-agent.test.ts. */
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,8 @@ import {
 import { oxlintRule } from "../../src/oxlint/catalog.ts";
 
 const shape = {
+  type: "code",
+  typeReason: "It judges source files.",
   linter: null,
   linterOptions: [],
   mechanical: true,
@@ -39,6 +42,9 @@ const wire = (over: Record<string, unknown> = {}) => ({
   linterOptions: JSON.stringify(shape.linterOptions),
   ...over,
 });
+
+assert.equal(Schema.decodeUnknownSync(Shape)(wire({ type: "transcript" })).type, "transcript");
+assert.throws(() => Schema.decodeUnknownSync(Shape)(wire({ type: "other" })));
 
 const plugin = [
   "export default {",

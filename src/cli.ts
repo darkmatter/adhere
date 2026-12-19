@@ -1,4 +1,9 @@
-import { AdhereConfig, AdhereConfigLive } from "#services/AdhereConfig.ts";
+import {
+  AdhereConfig,
+  AdhereConfigLive,
+  findConfigFile,
+  loadConfigFile,
+} from "#services/AdhereConfig.ts";
 import { AuditCacheLive } from "#services/AuditCache.ts";
 import {
   Credentials,
@@ -33,8 +38,14 @@ import {
 } from "#workflows/format.ts";
 import { judgeTranscript, linesOf, windowsOf } from "#workflows/transcript.ts";
 import { answerHook } from "#workflows/transcript-hook.ts";
-import { projectTemp, saveRun } from "#workflows/transcript-runs.ts";
-import { type Flags, RULE_TYPES } from "#config.ts";
+import { IMPORT_HARNESSES, importTranscripts } from "#workflows/transcript-import.ts";
+import { projectStore, saveTranscriptRun } from "#workflows/transcript-runs.ts";
+import {
+  DEFAULT_TRANSCRIPT_EVERY,
+  DEFAULT_TRANSCRIPT_MAX_MB,
+  type Flags,
+  RULE_TYPES,
+} from "#config.ts";
 import { findContradictions, formatContradictions } from "#contradictions.ts";
 import { createRule } from "#create/wizard.ts";
 import { AGENTS, installedAgents } from "#create/agents.ts";
@@ -360,10 +371,21 @@ const lintTranscript = Effect.fn("lint.transcript")(function* (
     yield* Console.log(input.json ? renderJson(none, options) : "Nothing to check.");
     return;
   }
-  const project = yield* projectTemp(path.resolve());
+  const store = yield* projectStore(path.resolve());
   const result = yield* judgeTranscript(lines, windowsOf(lines, config.transcript.every));
   const report = renderJson(result, options);
-  yield* saveRun(project, config.transcript.keep, { "input.txt": text, "report.json": report });
+  yield* saveTranscriptRun(store, config.transcript.maxMb, {
+    source: "lint",
+    hasViolation: result.findings.length > 0,
+    files: {
+      "input.txt": text,
+      ...(result.noRules ? {} : { "report.json": report }),
+    },
+  });
+  if (result.noRules) {
+    yield* Console.log(input.json ? report : "No transcript rules to check.");
+    return;
+  }
   yield* Console.log(input.json ? report : renderMarkdown(result, options));
   const failed = failing(result.findings, input.denyWarnings);
   if (failed.length > 0) {
@@ -507,6 +529,7 @@ export const lintCommand = Command.make(
         presets: input.preset,
         both: input.both,
         hook: input.hook && input.type === "transcript",
+        transcript: input.type === "transcript",
         threshold: Option.getOrUndefined(input.threshold),
         sufficiencyThreshold: Option.getOrUndefined(input.sufficiencyThreshold),
         typeAware: Option.getOrUndefined(input.typeAware),
@@ -982,7 +1005,7 @@ const rulesCreateCommand = Command.make(
   (input) => createRule(input.idea, input.agent, input.setup).pipe(Effect.provide(statusLayer)),
 ).pipe(
   Command.withDescription(
-    "Write a rule with a coding agent's help: it suggests whether the convention is a native oxlint rule (an id from adhere's catalog; unknown ids are rejected, with its exact option values and the config to print or enable in the shared repo), a mechanical rule (an oxlint JS plugin, approved before it runs and tested on Node 22 or newer; a failed test gets one repair and reapproval), or one adhere must judge. It then suggests whether the rule belongs to this project or the organization's shared rules repo, names it, chooses a RULE.md or, when Jev needs state the file cannot show, a RULE.ts, and says which config context (typeAware, reads) it needs. It finds code in the repo for you to judge, with the lines around it, and drafts the rule from your answers; the draft is checked as adhere validate checks wording. A project rule is written to .adhere/rules/ or .adhere/oxlint/; an organization rule is pushed to the shared repo on a branch for a pull request.",
+    "Write a code or transcript rule with a coding agent's help: asks whether the rule judges code or an agent's transcript (with the agent's suggestion first). For code rules, routes to a native Oxlint rule, a custom Oxlint JS plugin, a RULE.md, or a RULE.ts, judges repo excerpts, and trials on real files. For transcript rules, imports or reads kept transcript history for examples and trials the draft on kept turns, saving judged excerpts for future evals.",
   ),
 );
 
@@ -1048,6 +1071,48 @@ export const rulesCommand = Command.make("rules").pipe(
   Command.withSubcommands([rulesCreateCommand, rulesReadmeCommand]),
 );
 
+const importSource = Flag.Literals("agent", IMPORT_HARNESSES).pipe(
+  Flag.optional,
+  Flag.withDescription("Import only from one agent's local sessions: claude, codex, or omp."),
+);
+
+const transcriptsImportCommand = Command.make("import", { agent: importSource }, ({ agent }) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const root = path.resolve();
+    const configFile = yield* findConfigFile(root);
+    const raw =
+      configFile === undefined ? undefined : yield* loadConfigFile(path.join(root, configFile));
+    const maxMb = raw?.transcript?.maxMb ?? DEFAULT_TRANSCRIPT_MAX_MB;
+    if (maxMb <= 0) {
+      yield* Console.log("transcript.maxMb is 0, so no raw transcripts are kept.");
+      return;
+    }
+    const summary = yield* importTranscripts(root, {
+      ...(Option.isSome(agent) ? { harnesses: [agent.value] } : {}),
+      every: raw?.transcript?.every ?? DEFAULT_TRANSCRIPT_EVERY,
+      maxMb,
+    });
+    const detail = IMPORT_HARNESSES.filter((name) => summary.byHarness[name] > 0)
+      .map((name) => `${name}: ${summary.byHarness[name]}`)
+      .join(", ");
+    yield* Console.log(
+      summary.imported === 0
+        ? `No new transcripts imported (${summary.skipped} already kept or over budget). Store: ${summary.store}`
+        : `Imported ${summary.imported} transcript${summary.imported === 1 ? "" : "s"} (${detail})${summary.skipped > 0 ? `, ${summary.skipped} skipped` : ""}. Store: ${summary.store}`,
+    );
+  }),
+).pipe(
+  Command.withDescription(
+    "Import past coding-agent turns for this repository from Claude Code, Codex, and omp into adhere's local transcript history.",
+  ),
+);
+
+export const transcriptsCommand = Command.make("transcripts").pipe(
+  Command.withDescription("Manage local transcript history for this repository."),
+  Command.withSubcommands([transcriptsImportCommand]),
+);
+
 export const postinstallCommand = Command.make("postinstall", {}, () =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
@@ -1094,5 +1159,6 @@ export const cli = Command.make("adhere").pipe(
     logoutCommand,
     skillCommand,
     rulesCommand,
+    transcriptsCommand,
   ]),
 );

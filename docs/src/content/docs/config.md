@@ -105,10 +105,12 @@ Every key, grouped by what it changes:
 
 **Transcripts**
 
-- `transcript` — default: `{ every: 8000, keep: 20 }`. How
-  `adhere lint --type transcript` checks a transcript: `every` is the tokens
-  in each window it judges, 1,000 to 16,000, and `keep` how many checks the
-  system temp directory keeps, `0` for none. See
+- `transcript` — default: `{ every: 8000, maxMb: 50, excerpts: "user" }`. How
+  `adhere lint --type transcript` checks and stores transcripts: `every` is the
+  tokens in each window (1,000 to 16,000), `maxMb` caps raw transcript history
+  in MiB (`0` keeps none; violations are always kept), and `excerpts` chooses
+  whether labeled eval excerpts live in the user folder (`"user"`) or in
+  `.adhere/excerpts/` (`"project"`). See
   [Checking agent transcripts](/adhere/checking-transcripts/#settings).
 
 An invalid shape refuses the run. A config can import other files by relative

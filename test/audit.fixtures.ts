@@ -188,7 +188,7 @@ export const audit = (options: {
             sufficiencyThreshold: 0.7,
             maxSymbolDocumentationLength: DEFAULT_MAX_SYMBOL_DOCUMENTATION_LENGTH,
             maxSymbolLength: options.maxSymbolLength ?? DEFAULT_MAX_SYMBOL_LENGTH,
-            transcript: { every: 8_000, keep: 20 },
+            transcript: { every: 8_000, maxMb: 50, excerpts: "user" },
             reads: options.reads ?? [],
             rules: options.rules,
             ...(options.includeComments === undefined
@@ -270,7 +270,7 @@ export const planOf = (options: {
             maxSymbolDocumentationLength:
               options.maxSymbolDocumentationLength ?? DEFAULT_MAX_SYMBOL_DOCUMENTATION_LENGTH,
             maxSymbolLength: options.maxSymbolLength ?? DEFAULT_MAX_SYMBOL_LENGTH,
-            transcript: { every: 8_000, keep: 20 },
+            transcript: { every: 8_000, maxMb: 50, excerpts: "user" },
             rules: options.rules,
             ...(options.scopedRules === undefined ? {} : { scopedRules: options.scopedRules }),
             ...(options.includeComments === undefined
