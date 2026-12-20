@@ -9,15 +9,17 @@
  * licenses and notices. The publish job also attaches each executable to the
  * GitHub release, from which adhere installs without Node.
  *
- *   bun scripts/npm-packages.ts build   compile every platform into dist/npm/, with a copy in dist/release/
- *   bun scripts/npm-packages.ts pin     list them in package.json at its version
+ *   bun scripts/npm-packages.ts build     compile every platform into dist/npm/, with a copy in dist/release/
+ *   bun scripts/npm-packages.ts pin       list them in package.json at its version
+ *   bun scripts/npm-packages.ts homebrew  update Formula/adhere.rb to the given stable vX.Y.Z tag
  *
  * Only the publish job runs `pin`. The committed package.json leaves them out
  * because a version is not on npm until that job has published it.
  */
 import packageJson from "../package.json";
 import { $ } from "bun";
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -94,10 +96,76 @@ const pin = () =>
     ),
   });
 
+// The formula ships only the Unix binaries and the two notice files; the
+// Windows build stays npm-only.
+const homebrewAssets = [
+  ...platforms.filter((platform) => platform.os !== "win32").map((platform) => platform.release),
+  "LICENSE",
+  "THIRD_PARTY_NOTICES.txt",
+];
+
+const compareVersions = (a: string, b: string) => {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+};
+
+const sha256 = async (path: string) => {
+  const hash = createHash("sha256");
+  for await (const chunk of Bun.file(path).stream()) hash.update(chunk);
+  return hash.digest("hex");
+};
+
+const homebrew = async (tag: string, releaseDirectory: string, formulaPath: string) => {
+  if (!/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(tag)) {
+    throw new Error(`Homebrew only tracks stable vX.Y.Z releases, not ${tag}.`);
+  }
+  const version = tag.slice(1);
+  const formula = await readFile(formulaPath, "utf8");
+  const current = /^  version "([0-9]+(?:\.[0-9]+)*)"$/m.exec(formula)?.[1];
+  if (current === undefined) throw new Error(`No version found in ${formulaPath}.`);
+  // A rerun may rebuild the same version's assets (refresh their hashes), but
+  // an older tag must never downgrade the formula.
+  if (compareVersions(current, version) > 0) return;
+
+  // Hash every asset before writing, so a missing one leaves the formula as is.
+  const digests = new Map<string, string>();
+  for (const asset of homebrewAssets) {
+    digests.set(
+      asset,
+      await sha256(join(releaseDirectory, asset)).catch((error: unknown) => {
+        throw new Error(`Missing release asset ${asset}: ${(error as Error).message}`);
+      }),
+    );
+  }
+
+  let updated = formula.replace(/^  version "[0-9]+(?:\.[0-9]+)*"$/m, `  version "${version}"`);
+  for (const [asset, digest] of digests) {
+    const pattern = new RegExp(`(url "[^"]*/${asset}"[^\\n]*\\n\\s*sha256 ")[0-9a-f]{64}(")`);
+    if (!pattern.test(updated)) throw new Error(`No download for ${asset} in ${formulaPath}.`);
+    updated = updated.replace(pattern, `$1${digest}$2`);
+  }
+  if (updated !== formula) await writeFile(formulaPath, updated);
+};
+
 const command = Bun.argv[2];
 if (command === "build") await build();
 else if (command === "pin") await pin();
-else {
-  console.error("usage: bun scripts/npm-packages.ts build|pin");
+else if (command === "homebrew") {
+  const [tag, releaseDirectory = "dist/release", formulaPath = "Formula/adhere.rb"] =
+    Bun.argv.slice(3);
+  if (tag === undefined || Bun.argv.length > 6) {
+    console.error(
+      "usage: bun scripts/npm-packages.ts homebrew vX.Y.Z [releaseDirectory] [formulaPath]",
+    );
+    process.exit(2);
+  }
+  await homebrew(tag, releaseDirectory, formulaPath);
+} else {
+  console.error("usage: bun scripts/npm-packages.ts build|pin|homebrew vX.Y.Z");
   process.exit(2);
 }

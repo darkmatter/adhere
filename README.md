@@ -58,8 +58,25 @@ thinks a linter could check, and finds rules that contradict each other.
 
 ## Get started
 
+On macOS or Linux, install the standalone executable with Homebrew:
+
+```sh
+brew tap darkmatter/adhere https://github.com/darkmatter/adhere.git
+brew install darkmatter/adhere/adhere
+```
+
+Update with `brew upgrade darkmatter/adhere/adhere`. Without Homebrew, use the
+shell installer instead (run it again to update):
+
 ```sh
 curl -fsSL https://github.com/darkmatter/adhere/raw/main/scripts/install.sh | sh
+```
+
+The script installs to `~/.local/bin`. Add it to your `PATH` if your shell
+can't find `adhere`. For the Windows executable, or the npm package required
+for type-aware audits, see [Install](https://dm.sh/adhere/install/).
+
+```sh
 adhere login                           # save your TypeSafe AI API key
 adhere lint --preset typescript,react  # try the built-in presets on your code
 adhere init                            # scaffold .adhere/config.ts and two example rules
@@ -67,11 +84,9 @@ adhere rules create                    # write a rule with a coding agent: claud
 adhere hooks install                   # choose transcript hooks for Claude Code or Codex
 ```
 
-The script installs to `~/.local/bin`. If your shell can't find `adhere`
-afterwards, add that directory to your `PATH`. `adhere lint` estimates what
-judging will cost. When stdin and stdout are terminals, it asks before it sends
-anything; otherwise, or with `--yes`, it sends without asking. The package is
-`@drkmttr/adhere`: `adhere` on npm is an unrelated package.
+`adhere lint` estimates what judging will cost. When stdin and stdout are
+terminals, it asks before it sends anything; otherwise, or with `--yes`, it
+sends without asking.
 
 For rules that follow you across projects, put `RULE.md` or `RULE.ts` in
 `~/.config/adhere/rules/<id>/` (or `$XDG_CONFIG_HOME/adhere/rules/<id>/`).
