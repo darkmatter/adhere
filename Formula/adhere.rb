@@ -1,7 +1,7 @@
 class Adhere < Formula
   desc "Lint repositories and agent transcripts against plain-language rules"
   homepage "https://github.com/darkmatter/adhere"
-  version "0.26.0"
+  version "0.27.0"
   license "MIT"
 
   release_url = "https://github.com/darkmatter/adhere/releases/download/v#{version}"
@@ -9,22 +9,22 @@ class Adhere < Formula
   on_macos do
     on_arm do
       url "#{release_url}/adhere-Darwin-arm64", using: :nounzip
-      sha256 "ea8ebc5c53a2347c5b251e77fa6ea6349b6d938e4e4612f7239990a4e3195b8f"
+      sha256 "27a94a112cf352363d4a5f6a419eb050ad1a9960cad00525129b5d5a84fa07fe"
     end
     on_intel do
       url "#{release_url}/adhere-Darwin-x86_64", using: :nounzip
-      sha256 "1539ca121d68bf51602ff9846c5336a1184d8c332cd5485e69628724f9c304d9"
+      sha256 "7a3a62e729526f5295cd6036bca4a832b047874cd894535e1ca22b9b2983623c"
     end
   end
 
   on_linux do
     on_arm do
       url "#{release_url}/adhere-Linux-aarch64", using: :nounzip
-      sha256 "652baa1ac36a4b8f3ba972ce140ec4908e357aab3403122fd4aef1a2079c9907"
+      sha256 "8b95d3c167a47613f09be748c708569a5533125365d69a306300bc7b3aad19a3"
     end
     on_intel do
       url "#{release_url}/adhere-Linux-x86_64", using: :nounzip
-      sha256 "25870b0ad8f44b87e06dd9071a21ceebbb887225efdb02dc9fcff9692af032b6"
+      sha256 "74da5d739cee4edbd017778a036aeeffd22ce0d0732535ea07825870ea664c87"
     end
   end
 
