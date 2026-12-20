@@ -103,8 +103,10 @@ git push origin v0.3.0
 6. The workflow publishes each platform package before `@drkmttr/adhere`,
    which lists them as `optionalDependencies` at the same version.
 
-CI, and the publish workflow before it publishes, run `scripts/verify-npm.ts`
-on Linux and on both Macs. Windows is built, but not run.
+CI runs `scripts/verify-npm.ts` on Linux and on a GitHub-hosted macOS ARM64
+runner (`macos-15`). Pull requests from forks run on Linux only. The publish
+workflow runs the same check on Linux and macOS ARM64 before publishing.
+Windows is built, but not run.
 
 <details>
 <summary>More on publishing</summary>
