@@ -10,3 +10,4 @@ dist/
 .vitest/
 .agents
 .astro/
+__pycache__/
