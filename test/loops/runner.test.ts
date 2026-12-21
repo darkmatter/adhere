@@ -1,0 +1,175 @@
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+
+const loops = join(process.cwd(), "test", "loops");
+const fixture = join(loops, "run.ts");
+/** The `uv` shim and the score command. */
+const standIns = join(loops, "bin");
+/** Bun's own binary, not a launcher that needs PATH: one run has nothing on its PATH. */
+const bun = execFileSync("bun", ["-e", "console.log(process.execPath)"], {
+  encoding: "utf8",
+}).trim();
+
+const trainJob = {
+  mode: "train",
+  model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+  system: "Answer with complete code in fenced code blocks.",
+  prompts: [
+    { id: "a", text: "Write a function that adds two numbers." },
+    { id: "b", text: "Write a function that adds two numbers, typed." },
+  ],
+  steps: 2,
+  batch: 1,
+  groupSize: 3,
+  maxTokens: 256,
+  maxSeqLen: 8192,
+  learningRate: 0.00002,
+  rank: 8,
+  maxUsd: 1,
+  score: [join(standIns, "score")],
+  cleanup: { runs: [], samplers: [] },
+};
+
+interface Call {
+  readonly method: string;
+  readonly args: Record<string, unknown>;
+}
+
+let directory: string;
+const log = () => join(directory, "calls.jsonl");
+
+/** What the stand-in SDK was asked so far. */
+const calls = async (): Promise<ReadonlyArray<Call>> =>
+  existsSync(log())
+    ? (await readFile(log(), "utf8"))
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as Call)
+    : [];
+
+const methods = async () => (await calls()).map((call) => call.method);
+
+/** Starts the fixture on a job, in a directory of its own, with the stand-ins in place of uv and the SDK. */
+const start = async (job: object, env: Record<string, string> = {}) => {
+  directory = await mkdtemp(join(tmpdir(), "adhere-loops-"));
+  const child = spawn(bun, [fixture, JSON.stringify({ ...job, cwd: directory })], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PATH: `${standIns}${delimiter}${process.env.PATH}`,
+      PYTHONPATH: join(loops, "stand-in"),
+      // Keeps `__pycache__` out of the checkout.
+      PYTHONDONTWRITEBYTECODE: "1",
+      XDG_DATA_HOME: join(directory, "data"),
+      BASETEN_LOOPS_STAND_IN_LOG: log(),
+      ...env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+  const done = new Promise<{
+    code: number | null;
+    events: ReadonlyArray<Record<string, unknown>>;
+    stderr: string;
+  }>((resolve) =>
+    child.on("close", (code) =>
+      resolve({
+        code,
+        events: stdout
+          .split("\n")
+          .filter((line) => line !== "")
+          .map((line) => JSON.parse(line) as Record<string, unknown>),
+        stderr,
+      }),
+    ),
+  );
+  return { child, done };
+};
+
+const run = async (job: object, env: Record<string, string> = {}) => (await start(job, env)).done;
+
+const names = (events: ReadonlyArray<Record<string, unknown>>) =>
+  events.map((event) => event["event"]);
+
+const deactivatedRun = { method: "deactivate_run", args: { run_id: "fake-run" } };
+
+afterEach(() => rm(directory, { recursive: true, force: true }));
+
+describe("runLoops", () => {
+  it("trains, reports the adapter and stops the run", async () => {
+    const { code, events } = await run(trainJob);
+    expect(names(events)).toEqual(["run", "step", "step", "result", "stopped"]);
+    expect(events[0]).toMatchObject({
+      runId: "fake-run",
+      prices: { prefill: 0.15, sample: 0.6, train: 1.2 },
+    });
+    expect(events[1]).toMatchObject({ step: 1, usable: 1, answers: 3, withCode: 2 });
+    expect(events[3]).toMatchObject({
+      adapter: "bt://loops:fake-run/sampler_weights/step-2",
+      steps: 2,
+      expiresAt: "2027-01-20T00:00:00+00:00",
+    });
+    expect(events[3]?.["spentUsd"]).toBeGreaterThan(0);
+    expect(events[4]).toEqual({ event: "stopped", runs: ["fake-run"], samplers: [] });
+    expect(code).toBe(0);
+    const made = await calls();
+    const passes = made.filter((call) => call.method === "forward_backward");
+    expect(passes.map((call) => call.args["loss_fn"])).toEqual(["cispo", "cispo"]);
+    expect(made.filter((call) => call.method === "optim_step")).toHaveLength(2);
+    expect(made.at(-1)).toEqual(deactivatedRun);
+  });
+
+  it("stops before sampling when one step could pass the spend limit", async () => {
+    const { code, events, stderr } = await run({ ...trainJob, maxUsd: 0.000001 });
+    expect(names(events)).toEqual(["run", "limit", "error", "stopped"]);
+    expect(events[1]).toMatchObject({ spentUsd: 0, maxUsd: 0.000001 });
+    expect(code).toBe(1);
+    expect(stderr).toContain("spend limit");
+    const made = await methods();
+    expect(made).not.toContain("sample");
+    expect(made).not.toContain("forward_backward");
+    expect(made.at(-1)).toBe("deactivate_run");
+  });
+
+  it("fails the stream with the SDK's error and stops the run", async () => {
+    const { code, events, stderr } = await run(trainJob, {
+      BASETEN_LOOPS_STAND_IN_FAIL: "forward_backward",
+    });
+    const message = "RuntimeError: stand-in failure in forward_backward";
+    expect(names(events)).toEqual(["run", "error", "stopped"]);
+    expect(events[1]).toEqual({ event: "error", message });
+    expect(code).toBe(1);
+    expect(stderr).toContain(message);
+    const made = await calls();
+    expect(made.map((call) => call.method)).not.toContain("optim_step");
+    expect(made.at(-1)).toEqual(deactivatedRun);
+  });
+
+  it("stops the run when it is interrupted in the middle of a call", async () => {
+    const { child, done } = await start(trainJob, {
+      BASETEN_LOOPS_STAND_IN_HANG: "forward_backward",
+    });
+    await expect.poll(methods, { timeout: 20_000 }).toContain("forward_backward");
+    child.kill("SIGINT");
+    const { events } = await done;
+    expect(names(events)).not.toContain("result");
+    const made = await calls();
+    expect(made.map((call) => call.method)).not.toContain("optim_step");
+    expect(made.at(-1)).toEqual(deactivatedRun);
+  });
+
+  it("names uv when uv is not on PATH", async () => {
+    const { code, events, stderr } = await run(trainJob, { PATH: "" });
+    expect(events).toEqual([]);
+    expect(code).toBe(1);
+    expect(stderr).toContain("uv");
+    expect(await calls()).toEqual([]);
+  });
+});

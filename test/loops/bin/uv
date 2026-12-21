@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stands in for uv in the Loops tests: `uv run --script <file> [args]` runs the file with
+# python3 and installs nothing. PYTHONPATH supplies the stand-in `baseten.loops`.
+if [ "$1" != run ] || [ "$2" != --script ] || [ -z "$3" ]; then
+  echo "uv stand-in: expected 'run --script <file> [args]'" >&2
+  exit 2
+fi
+shift 2
+exec python3 "$@"
