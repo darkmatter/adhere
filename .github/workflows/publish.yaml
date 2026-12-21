@@ -57,6 +57,10 @@ jobs:
         with:
           node-version: "26"
           registry-url: "https://registry.npmjs.org"
+      # The Loops tests run the trainer script with python3.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
       - name: Verify release tag matches package version
         env:
           TAG_NAME: ${{ inputs.tag_name }}
