@@ -46,8 +46,10 @@ asks before it sends anything. Answer no, and nothing is sent.
 ## Before you start
 
 `adhere loops` is in adhere releases after 0.27.0. To install or update
-adhere, see [Install](/adhere/install/). Run `adhere loops --help` to check
-that your build has it.
+adhere, see [Install](/adhere/install/). To check your build, run
+`adhere loops --help`: a build that has the feature lists the `train`, `ask`,
+`compare` and `score` subcommands. An older build prints adhere's general
+help instead.
 
 You need:
 
@@ -56,8 +58,9 @@ You need:
   support Windows yet. It cannot run on Intel Macs either: the Baseten Loops
   SDK has no build for them.
 - **uv.** adhere runs its trainer, a Python script, with
-  [uv](https://docs.astral.sh/uv/). uv installs Python and the Baseten Loops
-  SDK itself, so you set up no Python project:
+  [uv](https://docs.astral.sh/uv/). You do not need to install Python: on the
+  first run, uv downloads its own Python and the Baseten Loops SDK. To install
+  uv:
 
   ```sh
   curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -136,8 +139,14 @@ add presets, pass `--preset` to `adhere loops train`. With a preset, the config
 file is optional.
 
 The reward of one answer is `1 / (1 + findings)`: 1 with no findings, 0.5 with
-one, 0.25 with three. An answer without code gets 0. Code is what the answer
-puts in fenced blocks that name a language, such as `ts` or `python`.
+one, 0.25 with three.
+
+How code is found decides the reward. adhere reads the answer as Markdown, and
+only fenced code blocks tagged with a supported language count as code:
+TypeScript and JavaScript, Python, Go, Rust, Java, Ruby and shell. Everything
+else is prose, including a fence that Markdown reads as part of an HTML block:
+one that follows a line such as `<details>` with no blank line between. An
+answer with no such block scores 0.
 
 ## Train
 

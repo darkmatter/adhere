@@ -549,8 +549,10 @@ personal results to it.
 Baseten Loops has a Python SDK and no TypeScript one. adhere is a single
 executable without a Python runtime. The executable embeds one script,
 `src/loops/adhere_loops.py`, writes it to the user's data directory before
-every launch, and runs it with `uv run --script`. The script's header pins the
-SDK's version and a date after which no newer package is taken. The script
+every launch, and runs it with `uv run --managed-python --script`. The
+script's header pins Python 3.13, the versions of the SDK and of `jinja2`,
+which the SDK's tokenizer needs for chat templates and does not install, and a
+date after which no newer package is taken. The script
 makes every Baseten call. It reads one job as JSON on stdin and writes one
 event per line on stdout, and it calls `adhere loops score` to score an answer.
 There is no Python project in the repository: no `pyproject.toml`, no lock
@@ -560,6 +562,13 @@ works only where the SDK has a build and adhere can stop the script cleanly:
 macOS on Apple silicon and Linux with glibc. Windows is refused for now. A
 child process is ended by force there, so an interrupted script could not
 deactivate what it started at Baseten.
+
+With `--managed-python`, uv runs the script on a Python it downloads and
+manages itself, never on the `python` found on `PATH`. On a machine whose own
+Python cannot load the SDK's binary packages, as on NixOS, the run failed
+before it reached Baseten. uv's own pinned Python is the same interpreter on
+every machine and does not depend on the system's. The price is a download of
+a Python build on first use, once, even when the machine has a usable Python.
 
 ## A model's answer is scored as files in memory, without the cache
 
