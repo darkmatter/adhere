@@ -1,9 +1,10 @@
 #!/bin/sh
-# Stands in for uv in the Loops tests: `uv run --script <file> [args]` runs the file with
-# python3 and installs nothing. PYTHONPATH supplies the stand-in `baseten.loops`.
-if [ "$1" != run ] || [ "$2" != --script ] || [ -z "$3" ]; then
-  echo "uv stand-in: expected 'run --script <file> [args]'" >&2
+# Stands in for uv in the Loops tests: `uv run --managed-python --script <file> [args]` runs
+# the file with python3 and installs nothing, neither a Python nor a package. PYTHONPATH
+# supplies the stand-in `baseten.loops`.
+if [ "$1" != run ] || [ "$2" != --managed-python ] || [ "$3" != --script ] || [ -z "$4" ]; then
+  echo "uv stand-in: expected 'run --managed-python --script <file> [args]'" >&2
   exit 2
 fi
-shift 2
+shift 3
 exec python3 "$@"

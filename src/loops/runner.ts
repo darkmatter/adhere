@@ -22,8 +22,8 @@ const JobJson = Schema.fromJsonString(Job);
 const EventJson = Schema.fromJsonString(Event);
 
 /**
- * uv's path. uv runs the script and installs what the script declares; adhere
- * does not bundle it.
+ * uv's path. uv runs the script and installs what the script declares, its
+ * Python included; adhere does not bundle it.
  *
  * Windows is refused first, here, where every `adhere loops` command that
  * reaches Baseten passes. Effect's spawner ends a child there with
@@ -98,6 +98,9 @@ const installScript = Effect.gen(function* () {
  *   for the script to deactivate what it created.
  * - uv runs in the script's directory, not the project, so a project's uv
  *   settings do not apply to it.
+ * - uv uses a Python it manages itself, at the version the script pins, and
+ *   downloads it when it has none. The Python on PATH is never used: it may be
+ *   unable to load the SDK's binary wheels.
  * - After the last event, a non-zero exit fails the stream with the `error`
  *   event's message.
  */
@@ -116,7 +119,7 @@ export const runLoops = (
       const input = yield* Schema.encodeEffect(JobJson)(job).pipe(Effect.orDie);
       const cannotRun = (problem: { readonly message: string }) =>
         refused(`Cannot run the Loops script with uv: ${problem.message}`);
-      const child = yield* ChildProcess.make(uv, ["run", "--script", file], {
+      const child = yield* ChildProcess.make(uv, ["run", "--managed-python", "--script", file], {
         cwd: directory,
         env: {
           BASETEN_API_KEY: key,

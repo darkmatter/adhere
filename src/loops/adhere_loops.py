@@ -1,13 +1,18 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["baseten-loops==0.41.0"]
+# requires-python = "==3.13.*"
+# dependencies = ["baseten-loops==0.41.0", "jinja2==3.1.6"]
 #
 # [tool.uv]
 # exclude-newer = "2026-12-20T00:00:00Z"
 # ///
 """The Baseten Loops side of `adhere loops`: every Baseten call adhere makes.
 
-adhere writes this file to its data directory and runs it with `uv run --script`.
+adhere writes this file to its data directory and runs it with
+`uv run --managed-python --script`: on a Python that uv manages, at the one
+minor version pinned above with the SDK and its date limit, so that neither the
+Python on PATH nor a new release changes what runs. jinja2 renders the
+tokenizer's chat template, and the SDK does not install it.
+
 It reads one job as JSON on stdin and writes events on stdout, one JSON object
 a line. `src/loops/protocol.ts` holds the schemas of both. The Baseten key is
 read by the SDK from BASETEN_API_KEY and is never printed or passed on.
@@ -69,7 +74,12 @@ def prices_of(service, model):
             continue
         if not entry.enabled:
             details = entry.enablement_details
-            why = f"{details.reason_detail or details.reason} {details.remediation}".strip()
+            # The SDK types the details as optional, also for a model that is not enabled.
+            why = (
+                f"{details.reason_detail or details.reason} {details.remediation}".strip()
+                if details
+                else "Baseten gave no reason."
+            )
             raise Refused(f"{model} is not enabled for this Baseten workspace: {why}")
         if not entry.serverless:
             raise Refused(f"This Baseten workspace cannot use serverless Loops for {model}.")
@@ -306,6 +316,9 @@ def train(job, service, meter):
         raise Refused("No step was trained: no group of answers differed in reward.")
     # The path as returned: a serverless checkpoint's name can gain a suffix.
     adapter = sampler.checkpoint_path
+    if adapter is None:
+        # The SDK pins a checkpoint only once the trainer has published an update.
+        raise Refused("Baseten saved no adapter: the trainer reports that it applied no update.")
     expires = service.get_checkpoint(adapter).expires_at
     return {
         "adapter": adapter,
