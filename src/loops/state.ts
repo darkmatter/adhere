@@ -3,7 +3,17 @@ import { type Prompt } from "#loops/prompts.ts";
 import { type Job } from "#loops/protocol.ts";
 import { LoopsUnavailable, runLoops } from "#loops/runner.ts";
 import { presetNames } from "#presets.ts";
-import { Console, Effect, FileSystem, Path, type Redacted, Schema, Stream } from "effect";
+import {
+  Cause,
+  Console,
+  Effect,
+  Exit,
+  FileSystem,
+  Path,
+  type Redacted,
+  Schema,
+  Stream,
+} from "effect";
 
 /**
  * What `adhere loops` keeps for a project, in `loops/` of its transcript
@@ -144,10 +154,12 @@ const alive = (pid: number): boolean => {
  * - It refuses while another `adhere loops` command runs for this project,
  *   since this job would deactivate what that one is paying for.
  * - `job` is given what a killed command left active, to deactivate first.
- * - Each run and sampler is recorded when it starts. All are forgotten at
- *   `stopped`, when the job has deactivated everything.
- * - A job that ends without `stopped` leaves the file for the next command,
- *   and says so.
+ * - Each run and sampler is recorded when it starts, and forgotten when a
+ *   `stopped` event names it: the job has deactivated those, and only those.
+ * - With none left the file goes. Otherwise it stays for the next command,
+ *   and the command says so. After an interrupt that is every one: the
+ *   runner waits while the job deactivates what it started, but the job's
+ *   `stopped` is no longer read, so the next command deactivates them again.
  */
 export const runJob = (
   store: string,
@@ -171,41 +183,44 @@ export const runJob = (
             );
       if (left !== undefined && left.pid !== process.pid && alive(left.pid)) {
         return yield* LoopsUnavailable.make({
-          message: `Another adhere loops command is running for this project (process ${left.pid}). Wait for it to finish.`,
+          message: `Process ${left.pid}, recorded in ${file}, is running: wait for that adhere loops command to finish. If it is not one, deactivate the runs and samplers the file lists at Baseten, then delete the file.`,
         });
       }
       const cleanup: Cleanup = { runs: left?.runs ?? [], samplers: left?.samplers ?? [] };
-      const runs = [...cleanup.runs];
-      const samplers = [...cleanup.samplers];
+      const runs = new Set(cleanup.runs);
+      const samplers = new Set(cleanup.samplers);
       const record = Effect.suspend(() =>
-        write(file, `${JSON.stringify({ pid: process.pid, runs, samplers })}\n`),
+        write(
+          file,
+          `${JSON.stringify({ pid: process.pid, runs: [...runs], samplers: [...samplers] })}\n`,
+        ),
       );
       yield* record;
-      let stopped = false;
       return runLoops(job(cleanup), key).pipe(
         Stream.tap((event) => {
           switch (event.event) {
             case "run":
-              runs.push(event.runId);
+              runs.add(event.runId);
               return record;
             case "sampler":
-              samplers.push(event.samplerId);
+              samplers.add(event.samplerId);
               return record;
             case "stopped":
-              stopped = true;
-              return fs.remove(file, { force: true });
+              for (const id of event.runs) runs.delete(id);
+              for (const id of event.samplers) samplers.delete(id);
+              return record;
             default:
               return Effect.void;
           }
         }),
-        Stream.ensuring(
-          Effect.suspend(() =>
-            stopped || runs.length + samplers.length === 0
-              ? fs.remove(file, { force: true }).pipe(Effect.ignore)
-              : Console.error(
-                  `A Baseten run or sampler may still be active and billing. The next adhere loops command in this project deactivates what ${file} lists.`,
-                ),
-          ),
+        Stream.onExit((exit) =>
+          runs.size + samplers.size === 0
+            ? fs.remove(file, { force: true }).pipe(Effect.ignore)
+            : Console.error(
+                Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+                  ? `Interrupted. adhere deactivates what this command started at Baseten before it exits, but can no longer confirm that it worked. The next adhere loops command in this project deactivates what ${file} lists again, to make sure.`
+                  : `A Baseten run or sampler may still be active and billing. The next adhere loops command in this project deactivates what ${file} lists.`,
+              ),
         ),
       );
     }),

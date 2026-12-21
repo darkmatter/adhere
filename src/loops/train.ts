@@ -81,15 +81,17 @@ export const trainAdapter = Effect.fn("loops.train")(function* (options: TrainOp
   yield* requireUv;
 
   if (!options.yes) {
+    // A transcript's judge reads the prompt as the context of each answer; code is judged alone.
+    const to = options.type === "transcript" ? "Baseten and to the rule judge" : "Baseten";
     const stdio = yield* Stdio.Stdio;
     if (!(yield* stdio.stdinIsTerminal) || !(yield* stdio.stdoutIsTerminal)) {
       return yield* LoopsUnavailable.make({
-        message: `Training sends ${prompts.length} prompts from this project's agent history to Baseten, which adhere asks about first. There is no terminal to ask in: pass --yes to send them.`,
+        message: `Training sends ${prompts.length} prompts from this project's agent history to ${to}, which adhere asks about first. There is no terminal to ask in: pass --yes to send them.`,
       });
     }
     const send = yield* Prompt.run(
       Prompt.Confirm({
-        message: `Send ${prompts.length} prompts from this project's agent history to Baseten? ${split.train.length} train ${options.model}, at up to ${usd(options.maxUsd)}, and ${split.heldOut.length} are held out for \`adhere loops compare\`. Prompts can hold secrets you pasted.`,
+        message: `Send ${prompts.length} prompts from this project's agent history to ${to}? ${split.train.length} train ${options.model}, at up to ${usd(options.maxUsd)}, and ${split.heldOut.length} are held out for \`adhere loops compare\`. Prompts can hold secrets you pasted.`,
         initial: false,
       }),
     ).pipe(

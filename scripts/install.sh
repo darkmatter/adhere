@@ -11,6 +11,9 @@
 set -eu
 
 dir="$HOME/.local/bin"
+case "${ADHERE_VERSION:-}" in
+  *[!A-Za-z0-9._+-]*) echo "error: ADHERE_VERSION may only contain letters, digits, ., _, + and -" >&2; exit 1 ;;
+esac
 asset="adhere-$(uname -s)-$(uname -m)"
 if [ -n "${ADHERE_VERSION:-}" ]; then
   url="https://github.com/darkmatter/adhere/releases/download/$ADHERE_VERSION/$asset"

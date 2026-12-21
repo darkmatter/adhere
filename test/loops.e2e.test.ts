@@ -51,8 +51,11 @@ afterAll(() =>
   Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true }))),
 );
 
-/** A project with one code rule and the local judge, and a store and temp directory of its own. */
-const project = async () => {
+/**
+ * A project with one code rule and the local judge, and a store and temp
+ * directory of its own. `env` is added to the environment of its commands.
+ */
+const project = async (env: Readonly<Record<string, string>> = {}) => {
   const root = await mkdtemp(join(tmpdir(), "adhere-loops-e2e-"));
   const temp = await mkdtemp(join(tmpdir(), "adhere-loops-e2e-temp-"));
   made.push(root, temp);
@@ -81,6 +84,7 @@ const project = async () => {
         PYTHONDONTWRITEBYTECODE: "1",
         BASETEN_API_KEY: "stand-in",
         BASETEN_LOOPS_STAND_IN_LOG: log,
+        ...env,
       },
     });
     running.child.stdin?.end(input);
@@ -112,14 +116,17 @@ const project = async () => {
     }
   };
 
-  /** What `adhere loops` keeps for the project: the one project folder of the store, then `loops/`. */
-  const kept = async (name: string) => {
+  /** Where `adhere loops` keeps its files for the project: the one project folder of the store, then `loops/`. */
+  const loops = async () => {
     const transcripts = join(temp, "data/adhere/transcripts");
     const [folder = ""] = await readdir(transcripts);
-    return readFile(join(transcripts, folder, "loops", name), "utf8");
+    return join(transcripts, folder, "loops");
   };
 
-  return { adhere, turn, kept };
+  /** One file `adhere loops` keeps for the project. */
+  const kept = async (name: string) => readFile(join(await loops(), name), "utf8");
+
+  return { adhere, turn, loops, kept };
 };
 
 const methodsOf = (calls: ReadonlyArray<Call>, ...methods: ReadonlyArray<string>) =>
@@ -219,4 +226,26 @@ describe("adhere loops", () => {
     expect(refused.calls).toContainEqual(deactivatedRun);
     expect(await kept("adapter.json")).toBe(adapter);
   }, 60_000);
+
+  it("keeps the record of a left-over run when deactivating it fails", async () => {
+    const { adhere, turn, loops, kept } = await project({
+      BASETEN_LOOPS_STAND_IN_FAIL: "deactivate_run",
+    });
+    // The hook's turn makes the project's folder in the store.
+    await turn("one", "Write a TypeScript function that adds two numbers.");
+    await mkdir(await loops(), { recursive: true });
+    // What a killed command left: a process id no system gives out, and the run it started.
+    await writeFile(
+      join(await loops(), "active.json"),
+      `${JSON.stringify({ pid: 2 ** 31 - 1, runs: ["left-over-run"], samplers: [] })}\n`,
+    );
+
+    const failed = await adhere("", "loops", "train", "--yes", "--held-out", "0");
+    expect(failed.stderr).toContain("may still be active and billing");
+    expect(failed.code).toBe(1);
+    expect(JSON.parse(await kept("active.json"))).toMatchObject({
+      runs: ["left-over-run"],
+      samplers: [],
+    });
+  }, 30_000);
 });

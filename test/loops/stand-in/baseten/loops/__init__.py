@@ -4,6 +4,8 @@ It makes no network calls. Every call is appended as one JSON line
 (`{"method": ..., "args": {...}}`) to the file named by BASETEN_LOOPS_STAND_IN_LOG.
 BASETEN_LOOPS_STAND_IN_FAIL=<method> makes that method raise, and
 BASETEN_LOOPS_STAND_IN_HANG=<method> makes it sleep until it is interrupted.
+BASETEN_LOOPS_STAND_IN_ALIKE_AFTER=<n> makes a run's sampler return only the clean
+answer once `optim_step` has been called n times, so no later group can be trained on.
 A client's `deactivate()` is logged as `deactivate_run` or `deactivate_sampler`.
 """
 
@@ -343,6 +345,7 @@ class TrainingClient:
         self._run = run
         self._pending_tokens = 0
         self._saved = 0
+        self._steps = 0
 
     @property
     def run_id(self):
@@ -358,7 +361,9 @@ class TrainingClient:
             raise RuntimeError("the run was created without with_sampler=True")
         self._saved += 1
         path = f"bt://loops:{self._run.id}/sampler_weights/{name or f'weights-{self._saved}'}"
-        return SamplingClient(self._run.sampler, MIX, path, run=self._run)
+        alike_after = os.environ.get("BASETEN_LOOPS_STAND_IN_ALIKE_AFTER")
+        alike = alike_after is not None and self._steps >= int(alike_after)
+        return SamplingClient(self._run.sampler, (CLEAN,) if alike else MIX, path, run=self._run)
 
     def forward_backward(self, data, loss_fn="cross_entropy", loss_fn_config=None, top_k_logprobs=0):
         _call(
@@ -383,6 +388,7 @@ class TrainingClient:
             "lr": adam_params.learning_rate,
         }
         self._pending_tokens = 0
+        self._steps += 1
         return _Future(OptimStepResponse(metrics=metrics))
 
     def deactivate(self):

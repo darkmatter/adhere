@@ -1148,7 +1148,7 @@ export const postinstallCommand = Command.make("postinstall", {}, () =>
 const answerType = Flag.Literals("type", RULE_TYPES).pipe(
   Flag.withDefault("code"),
   Flag.withDescription(
-    "How an answer is scored: code, the default, lints the code in its fenced blocks against the code rules; transcript judges the whole answer as one agent turn against the rules that say `type: transcript`.",
+    "How an answer is scored: code, the default, lints the code in its fenced blocks against the code rules; transcript judges the whole answer as one agent turn against the rules that say `type: transcript`, and sends the prompt to the rule judge with it.",
   ),
 );
 
@@ -1252,7 +1252,7 @@ const loopsTrainCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Tune a LoRA adapter of a Baseten-hosted model on the prompts in this project's transcript history, with Baseten Loops, so the model's answers break fewer of your rules. The prompts and the answers the model samples to them are sent to Baseten, and the answers are sent to the rule judge that lint uses; prompts can hold secrets you pasted, so train asks before sending anything unless --yes is passed. Each answer is linted against the config's rules and presets, and fewer findings is a higher reward. Needs a Baseten API key from adhere login or BASETEN_API_KEY, the judge's key, uv on PATH, and prompts from adhere hooks install or adhere transcripts import. Prints progress on stderr, then the adapter, the file it is recorded in for ask and compare, the prompt counts, the steps done and the metered spend. Exits 0 when an adapter was saved.",
+    "Tune a LoRA adapter of a Baseten-hosted model on the prompts in this project's transcript history, with Baseten Loops, so the model's answers break fewer of your rules. The prompts and the answers the model samples to them are sent to Baseten, and the answers are sent to the rule judge that lint uses. With --type transcript, the prompts are sent to the rule judge too. Prompts can hold secrets you pasted, so train asks before sending anything unless --yes is passed. Each answer is linted against the config's rules and presets, and fewer findings is a higher reward. Needs a Baseten API key from adhere login or BASETEN_API_KEY, the judge's key, uv on PATH, and prompts from adhere hooks install or adhere transcripts import. Prints progress on stderr, then the adapter, the file it is recorded in for ask and compare, the prompt counts, the steps done and the metered spend. Exits 0 when an adapter was saved.",
   ),
   Command.provide((input) => Layer.merge(scoreLayer(input.presets), CredentialsLive)),
 );
@@ -1344,7 +1344,7 @@ const loopsCompareCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Compare the model before tuning with the adapter that adhere loops train saved, on the prompts train held out. Both answer every held-out prompt, each answer is scored the way training scored it, and a table shows per model the answers, the answers the judge could not score, the findings in total, the answers with code and the lines of code, then whether every tuned answer contains code and the metered spend. The held-out prompts and the answers are sent to Baseten, and the answers to the rule judge. Exits 0 when the comparison completed.",
+    "Compare the model before tuning with the adapter that adhere loops train saved, on the prompts train held out. Both answer every held-out prompt, each answer is scored the way training scored it, and a table shows per model the answers, the answers the judge could not score, the findings in total, the answers with code and the lines of code, then whether every tuned answer contains code and the metered spend. The held-out prompts and the answers are sent to Baseten, and the answers to the rule judge. When the adapter was trained with --type transcript, the held-out prompts are sent to the rule judge too. Exits 0 when the comparison completed.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -1373,7 +1373,7 @@ const loopsScoreCommand = Command.make("score", { presets: preset, type: answerT
   }),
 ).pipe(
   Command.withDescription(
-    "Score one model answer the way adhere loops train rewards it. Reads a JSON object with the prompt and the answer on stdin, lints the code in the answer's fenced blocks against the config's rules and presets, or with --type transcript judges the whole answer, and prints one line of JSON: findings, blocks, judged, codeLines, reward and rules. The reward is 1 / (1 + findings) for an answer with code and 0 for one without. The trainer runs this for every answer; you only need it to see what an answer would score. Exits 1 when the answer could not be scored, which is not a score of 0.",
+    "Score one model answer the way adhere loops train rewards it. Reads a JSON object with the prompt and the answer on stdin, lints the code in the answer's fenced blocks against the config's rules and presets, or with --type transcript judges the whole answer, and prints one line of JSON: findings, blocks, judged, codeLines, reward and rules. The code in the answer is sent to the rule judge. With --type transcript, the whole answer and the prompt are sent to it. The reward is 1 / (1 + findings) for an answer with code and 0 for one without. The trainer runs this for every answer; you only need it to see what an answer would score. Exits 1 when the answer could not be scored, which is not a score of 0.",
   ),
   Command.provide((input) => scoreLayer(input.presets)),
 );

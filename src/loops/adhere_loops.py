@@ -263,10 +263,17 @@ def train(job, service, meter):
         if not datums:
             idle += 1
             if idle == 3:
-                raise Refused(
-                    "Three steps in a row gave every answer of a group the same reward, "
-                    "so there was nothing to train on: the rules do not tell these answers apart."
+                if done == 0:
+                    raise Refused(
+                        "Three steps in a row gave every answer of a group the same reward, so "
+                        "there was nothing to train on: the rules do not tell these answers apart."
+                    )
+                # This is also how a run that worked ends, so what it trained is kept.
+                note(
+                    f"training ended after {done} of {job['steps']} steps: three steps in a row "
+                    "gave every answer of a group the same reward, so nothing was left to train on"
                 )
+                break
             note("every group scored its answers alike; sampling again")
             continue
         idle = 0

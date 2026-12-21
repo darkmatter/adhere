@@ -126,6 +126,19 @@ describe("runLoops", () => {
     expect(made.at(-1)).toEqual(deactivatedRun);
   });
 
+  it("keeps the adapter of the steps applied when later answers all score alike", async () => {
+    const { code, events } = await run(
+      { ...trainJob, steps: 3 },
+      { BASETEN_LOOPS_STAND_IN_ALIKE_AFTER: "1" },
+    );
+    expect(names(events)).toEqual(["run", "step", "result", "stopped"]);
+    expect(events[2]).toMatchObject({
+      adapter: "bt://loops:fake-run/sampler_weights/step-1",
+      steps: 1,
+    });
+    expect(code).toBe(0);
+  });
+
   it("stops before sampling when one step could pass the spend limit", async () => {
     const { code, events, stderr } = await run({ ...trainJob, maxUsd: 0.000001 });
     expect(names(events)).toEqual(["run", "limit", "error", "stopped"]);

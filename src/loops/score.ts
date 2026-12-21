@@ -99,10 +99,27 @@ const lintBlocks = Effect.fn("loops.lintBlocks")(function* (blocks: ReadonlyArra
   } satisfies Judged;
 });
 
-/** Judges the answer as one assistant turn against the transcript rules, with the prompt as context. */
+/**
+ * Judges the answer as one assistant turn against the transcript rules, with
+ * the prompt as context. A line the answer starts as a transcript starts a
+ * turn or tool activity (`ASSISTANT:`, `TOOL CALL <tool>:`, `RESULT:`) is made
+ * inert, keeping its number: the judge would read it as evidence that the
+ * answer only wrote. Fails when the answer is longer than a turn may be, since
+ * the judge would not read the middle the formatting cuts out.
+ */
 const judgeTurn = Effect.fn("loops.judgeTurn")(function* (prompt: string, answer: string) {
   const { every } = (yield* AdhereConfig).transcript;
-  const lines = linesOf(formatAssistant(answer, every));
+  const inert = answer
+    .replace(/^([ \t]*)(ASSISTANT|RESULT):/gm, "$1$2_:")
+    .replace(/^([ \t]*)TOOL CALL /gm, "$1TOOL_CALL ");
+  const turn = formatAssistant(inert, every);
+  // A turn holds the whole answer unless the formatting cut its middle.
+  if (!turn.includes(inert)) {
+    return yield* ScoreUnavailable.make({
+      message: `The answer is too long to judge whole as a transcript: of its ${new TextEncoder().encode(inert).length} bytes the judge would not read the middle, so the answer has no score. Lower --max-tokens for \`adhere loops train\`, or raise \`transcript.every\` (now ${every}) in the config.`,
+    });
+  }
+  const lines = linesOf(turn);
   const result = yield* judgeTranscript(lines, windowsOf(lines, every), prompt);
   if (result.noRules === true) {
     return yield* ScoreUnavailable.make({
