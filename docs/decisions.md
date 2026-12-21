@@ -575,8 +575,10 @@ by `include.paths`, or kept in a nested directory, never matches an answer.
 
 Prompts in the transcript history are what a user typed or pasted to an agent,
 and can hold secrets. Until `adhere loops`, they went nowhere but the rule
-judge. `adhere loops train` states how many prompts it will send to Baseten
-and asks first, with no as the default answer. Every check before the question
+judge. `adhere loops train` states how many prompts it will send and to whom,
+and asks first, with no as the default answer. That is Baseten, and with
+`--type transcript` the rule judge too, which reads each prompt as the context
+of its answer. Every check before the question
 is local, so declining sends nothing and costs nothing. Without a terminal to
 ask in, train refuses to start unless `--yes` is passed, where `adhere lint`
 sends without asking. adhere does not remove secrets from prompts, so the
@@ -602,6 +604,7 @@ training has ended. A dedicated deployment answers fast, but bills for its GPU
 while it is live and must be created and removed. adhere instead starts a
 serverless sampler for the saved checkpoint on each call and deactivates it
 when the call ends, one sampler at a time. A project's `active.json` lists the
-runs and samplers a command started, so the next command deactivates what a
-killed one left. The price is that each call may wait for capacity, and that
+runs and samplers a command started until the script reports them inactive, so
+the next command deactivates what a killed or interrupted one left. The price
+is that each call may wait for capacity, and that
 the adapter can be run only until Baseten expires its checkpoint.
