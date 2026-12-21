@@ -1,3 +1,6 @@
+import { fromMarkdown } from "mdast-util-from-markdown";
+import type { Nodes } from "mdast";
+
 /** One fenced block of an answer that names a language a file extension is known for. */
 export interface CodeBlock {
   /** The file extension its fence tag stands for, without the dot. */
@@ -27,42 +30,24 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   bash: "sh",
 };
 
-/** A fence's opening line: its marker, three or more backticks or tildes, then the info string. */
-const OPENING = /^\s*(`{3,}|~{3,})(.*)$/;
-
 /**
- * The fenced code blocks of a model's answer whose first info word is a known
- * language tag, in order. A block closes at a line of its own marker, at least
- * as long; one never closed runs to the answer's end. A block of blank lines
- * is not code.
+ * The code blocks of a model's answer, read as Markdown, whose fence names a
+ * known language tag: in order, wherever they are, such as in a list item,
+ * without the indentation of what holds them. A block of blank lines is not
+ * code.
  */
 export const codeBlocksOf = (answer: string): ReadonlyArray<CodeBlock> => {
   const blocks: Array<CodeBlock> = [];
-  let open: { readonly closing: RegExp; readonly tag: string; lines: Array<string> } | undefined;
-  const close = () => {
-    const extension = open === undefined ? undefined : EXTENSIONS[open.tag];
-    if (open !== undefined && extension !== undefined && open.lines.some((line) => line.trim())) {
-      blocks.push({ extension, lines: open.lines });
-    }
-    open = undefined;
+  const collect = (node: Nodes): void => {
+    if (node.type === "code") {
+      const tag = node.lang?.toLowerCase() ?? "";
+      // Only the table's own tags: `constructor` is a key of every object.
+      if (Object.hasOwn(EXTENSIONS, tag) && node.value.trim() !== "") {
+        blocks.push({ extension: EXTENSIONS[tag]!, lines: node.value.split(/\r?\n/) });
+      }
+    } else if ("children" in node) for (const child of node.children) collect(child);
   };
-  for (const line of answer.split(/\r?\n/)) {
-    if (open !== undefined) {
-      if (open.closing.test(line)) close();
-      else open.lines.push(line);
-      continue;
-    }
-    const [, marker, info] = OPENING.exec(line) ?? [];
-    // Backticks in the info string make the line inline code, not a fence.
-    if (marker === undefined || info === undefined) continue;
-    if (marker.startsWith("`") && info.includes("`")) continue;
-    open = {
-      closing: new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`),
-      tag: (info.trim().split(/\s+/)[0] ?? "").toLowerCase(),
-      lines: [],
-    };
-  }
-  close();
+  collect(fromMarkdown(answer));
   return blocks;
 };
 

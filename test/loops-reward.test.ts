@@ -50,9 +50,44 @@ describe("codeBlocksOf", () => {
     ]);
   });
 
-  it("reads untagged blocks and unknown tags as prose", () => {
-    const answer = ["```", "const a = 1;", "```", "```mermaid", "graph TD", "```"].join("\n");
+  it("reads untagged blocks, unknown tags and indented code as prose", () => {
+    const answer = [
+      "```",
+      "const a = 1;",
+      "```",
+      "```mermaid",
+      "graph TD",
+      "```",
+      "```constructor",
+      "class A {}",
+      "```",
+      "",
+      "    ```ts",
+      "    const b = 2;",
+      "    ```",
+    ].join("\n");
     expect(codeBlocksOf(answer)).toEqual([]);
+  });
+
+  it("takes a block inside a numbered list item, without the item's indentation", () => {
+    const answer = [
+      "1. Start the server:",
+      "",
+      "   ```ts",
+      "   if (ready) {",
+      "     listen(3000);",
+      "   }",
+      "   ```",
+      "",
+      "2. Then call it:",
+      "   ```sh",
+      "   curl localhost:3000",
+      "   ```",
+    ].join("\n");
+    expect(codeBlocksOf(answer)).toEqual([
+      { extension: "ts", lines: ["if (ready) {", "  listen(3000);", "}"] },
+      { extension: "sh", lines: ["curl localhost:3000"] },
+    ]);
   });
 
   it("reads tilde fences, and closes a block only at its own marker", () => {
