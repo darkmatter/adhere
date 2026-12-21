@@ -34,6 +34,13 @@ curl -fsSL https://github.com/darkmatter/adhere/raw/main/scripts/install.sh | sh
 Run it again to update. It installs to `~/.local/bin`; add that directory to
 your `PATH` if your shell can't find `adhere`.
 
+To install a specific release instead of the latest, set `ADHERE_VERSION` to
+its tag:
+
+```sh
+curl -fsSL https://github.com/darkmatter/adhere/raw/main/scripts/install.sh | ADHERE_VERSION=v0.27.0 sh
+```
+
 ## Windows x64
 
 Download `adhere-Windows-x86_64.exe` from the
@@ -58,6 +65,12 @@ unrelated package.
   [reads](/adhere/state-hooks/#what-jev-reads) beside it, authenticated with a
   TypeSafe AI API key.
 
+## uv, for `adhere loops`
+
+[`adhere loops`](/adhere/tune-a-model/) runs its trainer, a Python script, with
+[uv](https://docs.astral.sh/uv/), which must be on your `PATH`. uv installs
+the script's Python and packages itself. No other command needs it.
+
 ## Login
 
 ```sh
@@ -70,13 +83,15 @@ adhere logout            # deletes a saved key, asking which when more than one 
   `$XDG_CONFIG_HOME` when that is set, readable only by you. An OpenAI key
   and an OpenRouter key are saved beside the TypeSafe AI one, for a config
   whose provider is `openai()` or `openrouter()`; see
-  [Providers](/adhere/providers/).
-- An OpenAI or OpenRouter key is added at the `adhere login` prompt, or passed
-  as `OPENAI_API_KEY` or `OPENROUTER_API_KEY`. With several keys saved,
-  `adhere logout` needs a terminal to ask which to delete: without one, it
-  stops and deletes nothing.
+  [Providers](/adhere/providers/). A Baseten key is saved there too, for
+  [`adhere loops`](/adhere/tune-a-model/).
+- An OpenAI, OpenRouter or Baseten key is added at the `adhere login` prompt,
+  or passed as `OPENAI_API_KEY`, `OPENROUTER_API_KEY` or `BASETEN_API_KEY`.
+  With several keys saved, `adhere logout` needs a terminal to ask which to
+  delete: without one, it stops and deletes nothing.
 - `TYPESAFE_API_KEY`, when set, takes precedence over the saved key, so CI can
   pass a key without a login. `OPENAI_API_KEY` does the same for the saved
-  OpenAI key, and `OPENROUTER_API_KEY` for the saved OpenRouter key.
+  OpenAI key, `OPENROUTER_API_KEY` for the saved OpenRouter key, and
+  `BASETEN_API_KEY` for the saved Baseten key.
 - The key is read only when a request is about to be sent. A run that the
   cache answers in full needs no key and no network.

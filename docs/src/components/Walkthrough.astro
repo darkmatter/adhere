@@ -1,15 +1,15 @@
 ---
-// A recorded `adhere rules create` session with a button per step. `at` is where each step
-// starts, in seconds of playback after the cast's 3-second idle limit compresses pauses.
+// A recorded terminal session with a button per step. `cast` is the recording's URL, with the
+// site's base path. `at` is where each step starts, in seconds of playback after the cast's
+// 3-second idle limit compresses pauses.
 import "asciinema-player/dist/bundle/asciinema-player.css";
 
-const steps = [
-  { at: 0, title: "Describe the rule" },
-  { at: 46.3, title: "Judge real code" },
-  { at: 73.1, title: "Trial the draft" },
-  { at: 88.3, title: "Review the findings" },
-  { at: 99.7, title: "Revise and push" },
-];
+interface Props {
+  cast: string;
+  steps: ReadonlyArray<{ at: number; title: string }>;
+}
+
+const { cast, steps } = Astro.props;
 ---
 
 <div class="walkthrough not-content">
@@ -30,7 +30,7 @@ const steps = [
       ))
     }
   </ol>
-  <div class="screen" data-cast="/adhere/adhere-rules-create.cast"></div>
+  <div class="screen" data-cast={cast}></div>
 </div>
 
 <script>

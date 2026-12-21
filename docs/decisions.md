@@ -543,3 +543,65 @@ rule a distinct id to keep both findings visible. Personal judgments and
 linter tallies live in the user cache, partitioned by checkout, so a mixed
 run can still reuse and update the team's committed cache without adding
 personal results to it.
+
+## `adhere loops` runs the Loops SDK as one Python script, through uv
+
+Baseten Loops has a Python SDK and no TypeScript one. adhere is a single
+executable without a Python runtime. The executable embeds one script,
+`src/loops/adhere_loops.py`, writes it to the user's data directory before
+every launch, and runs it with `uv run --script`. The script's header pins the
+SDK's version and a date after which no newer package is taken. The script
+makes every Baseten call. It reads one job as JSON on stdin and writes one
+event per line on stdout, and it calls `adhere loops score` to score an answer.
+There is no Python project in the repository: no `pyproject.toml`, no lock
+file, no virtual environment to keep. The price is that uv must be on `PATH`
+for `adhere loops`, which says so when it is missing, and that the feature
+works only on the platforms the SDK has builds for.
+
+## A model's answer is scored as files in memory, without the cache
+
+Training rewards an answer by linting it, and an answer is not a file in the
+repository. `adhere loops score` gives each fenced code block to the audit as a
+file named `answer-<n>.<ext>` in the working directory, held only in memory,
+so the audit, the rules and the report's findings are the ones `adhere lint`
+uses. Comments that steer adhere, `adhere-ignore` and `@adhere`, are made inert
+first, so a model cannot learn to hide findings. The cache is replaced by one
+that answers nothing and keeps nothing: an answer is seen once, and thousands
+of throwaway entries would fill the project's cache. The price is that every
+answer is a paid request to the judge, and that a rule limited to a directory
+by `include.paths`, or kept in a nested directory, never matches an answer.
+
+## Prompts leave the machine only after a confirmation
+
+Prompts in the transcript history are what a user typed or pasted to an agent,
+and can hold secrets. Until `adhere loops`, they went nowhere but the rule
+judge. `adhere loops train` states how many prompts it will send to Baseten
+and asks first, with no as the default answer. Every check before the question
+is local, so declining sends nothing and costs nothing. Without a terminal to
+ask in, train refuses to start unless `--yes` is passed, where `adhere lint`
+sends without asking. adhere does not remove secrets from prompts, so the
+question says that prompts can hold them. The price is one more step before
+training, and that scripts must pass `--yes`.
+
+## The reward is the count of findings
+
+Training needs one number for each answer. adhere uses `1 / (1 + findings)`
+for an answer with code a rule judged, and 0 for an answer without, so more
+findings never score higher and writing no code is never the best answer.
+Errors and warnings count alike. Nothing rewards an answer for doing what the
+prompt asked: no test runs and no second model grades it, since either would
+be a second system to trust and pay for. The price is that the reward can be
+gamed by writing less code, which has fewer findings. So the comparison shows
+the lines of code and the answers with code beside the findings, and the docs
+tell the reader to check them.
+
+## The tuned model runs through a serverless sampler, not a deployment
+
+`adhere loops ask` and `adhere loops compare` need to run the adapter after
+training has ended. A dedicated deployment answers fast, but bills for its GPU
+while it is live and must be created and removed. adhere instead starts a
+serverless sampler for the saved checkpoint on each call and deactivates it
+when the call ends, one sampler at a time. A project's `active.json` lists the
+runs and samplers a command started, so the next command deactivates what a
+killed one left. The price is that each call may wait for capacity, and that
+the adapter can be run only until Baseten expires its checkpoint.

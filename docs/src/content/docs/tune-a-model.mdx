@@ -1,0 +1,324 @@
+---
+title: "Tune a model on your rules"
+---
+
+`adhere loops` trains a model to write code that breaks fewer of your rules.
+It uses [Baseten Loops](https://docs.baseten.co/loops/quickstart), Baseten's
+service for reinforcement learning.
+
+## What it does
+
+1. adhere takes the prompts you sent your coding agents. They are in this
+   project's [transcript history](/adhere/checking-transcripts/#privacy-and-history).
+2. A model hosted by Baseten writes its own answers to each prompt, several at
+   a time.
+3. adhere lints the code in each answer against your rules. An answer with
+   fewer findings gets a higher reward.
+4. Baseten Loops trains a LoRA adapter, a small set of weights on top of the
+   model, toward the answers with higher rewards.
+
+The result is a tuned model that you can ask with `adhere loops ask` and
+measure against the untuned model with `adhere loops compare`.
+
+The model answers in one shot. It gets the prompt and nothing else: no tools
+and no access to your repository. This shows whether a model can learn your
+rules. It does not replace your coding agent.
+
+## What leaves your machine
+
+- **Your prompts go to Baseten.** Training sends every prompt it uses.
+  `adhere loops compare` sends the held-out prompts, and `adhere loops ask`
+  sends the prompt you give it.
+- **The model's answers go to the rule judge.** adhere lints each answer as it
+  lints your code, so the answer goes to Jev, or to the
+  [provider](/adhere/providers/) in your config.
+- **Prompts can hold secrets.** A prompt is whatever you typed or pasted to
+  your agent: a token, a connection string, a customer's name. adhere does not
+  remove them.
+
+`adhere loops train` shows how many prompts it will send and asks before it
+sends anything. Answer no, and nothing is sent.
+
+## Before you start
+
+You need:
+
+- **A supported platform.** The Baseten Loops SDK runs on macOS with Apple
+  silicon and on Linux with glibc. It has no build for Intel Macs or for musl
+  Linux, such as Alpine.
+- **uv.** adhere runs its trainer, a Python script, with
+  [uv](https://docs.astral.sh/uv/). uv installs Python and the Baseten Loops
+  SDK itself, so you set up no Python project. On macOS and Linux:
+
+  ```sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+- **Two API keys**, saved once with [`adhere login`](/adhere/install/#login).
+  Run it twice. The first time, choose the TypeSafe AI key, which the rule
+  judge needs. The second time, choose the Baseten key. Create the Baseten key
+  in your [Baseten workspace](https://app.baseten.co/settings/api_keys).
+
+  ```sh
+  adhere login
+  adhere login
+  ```
+
+  In CI, set `TYPESAFE_API_KEY` and `BASETEN_API_KEY` instead.
+
+- **A Baseten workspace that can use the model.** The default model is
+  `deepseek-ai/DeepSeek-V4.1-Flash-1214`. Your workspace must offer it for
+  serverless Loops, with prices. If it does not, training stops before it
+  creates anything.
+
+Run every command on this page from the root of your project.
+
+## Get prompts
+
+Training needs prompts of at least 40 characters, each counted once. With the
+defaults it needs at least 31: 30 held out for the comparison and one to train
+on. More is better.
+
+To record prompts as you work, install the hooks for Claude Code and Codex:
+
+```sh
+adhere hooks install
+```
+
+Choose a scope, select the agents, and press Enter. From then on adhere keeps
+each turn in the project's history, on your machine. See
+[As an agent hook](/adhere/checking-transcripts/#as-an-agent-hook) for what the
+hook does.
+
+To copy past sessions into the history, import them. This is also the way to
+get prompts from omp, which has no hook:
+
+```sh
+adhere transcripts import
+```
+
+It reads the sessions of Claude Code, Codex and omp on your machine that
+belong to this repository. Add `--agent claude` to read one agent's sessions
+only.
+
+## See what the reward measures
+
+The reward is the number of findings your rules make against an answer. So
+look at what your rules find before you train on them. Start with a built-in
+[preset](/adhere/presets/) on your own code:
+
+```sh
+adhere lint --preset typescript
+```
+
+Then give the project its own rules, and lint with them:
+
+```sh
+adhere init
+adhere lint
+```
+
+`adhere init` creates `.adhere/config.ts` and two example rules. Replace them
+with rules about your code: see
+[Generate high-impact rules](/adhere/generate-rules/).
+
+Training scores answers with the rules and presets of `.adhere/config.ts`. To
+add presets, pass `--preset` to `adhere loops train`. With a preset, the config
+file is optional.
+
+The reward of one answer is `1 / (1 + findings)`: 1 with no findings, 0.5 with
+one, 0.25 with three. An answer without code gets 0. Code is what the answer
+puts in fenced blocks that name a language, such as `ts` or `python`.
+
+## Train
+
+```sh
+adhere loops train
+```
+
+Or with a preset and a lower spend limit:
+
+```sh
+adhere loops train --preset typescript --max-usd 2
+```
+
+Before anything is sent, adhere asks a question. It states how many prompts
+go to Baseten, how many of them train which model, the spend limit, and how
+many are held out for `adhere loops compare`. The default answer is no. Pass
+`--yes` to skip the question. Without a terminal, train refuses to start
+unless you pass `--yes`.
+
+### The spend limit
+
+`--max-usd` is the most training may spend at Baseten. The default is 5 US
+dollars. adhere counts the tokens of every call and prices them at your
+workspace's rates. Before each call it works out the most that call could
+cost. When that would pass the limit, training stops. An adapter trained for
+at least one step is still saved.
+
+### The defaults
+
+| Flag              | Default                                | What it sets                                           |
+| ----------------- | -------------------------------------- | ------------------------------------------------------ |
+| `--model`         | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | The Baseten model to tune.                             |
+| `--steps`         | `10`                                   | How many training steps to run.                        |
+| `--batch`         | `4`                                    | How many prompts a step samples answers for.           |
+| `--group-size`    | `8`                                    | How many answers a step samples for each prompt.       |
+| `--max-tokens`    | `1024`                                 | The most tokens one answer may have.                   |
+| `--max-seq-len`   | `8192`                                 | The most tokens a prompt and its answer have together. |
+| `--learning-rate` | `0.00002`                              | The optimizer's learning rate.                         |
+| `--rank`          | `8`                                    | The rank of the LoRA adapter.                          |
+| `--held-out`      | `30`                                   | How many prompts to keep out of training.              |
+| `--max-usd`       | `5`                                    | The spend limit, in US dollars.                        |
+| `--type`          | `code`                                 | How an answer is scored.                               |
+
+With the defaults, one step samples 8 answers to each of 4 prompts, so the
+rule judge reads 32 answers a step.
+
+`--type transcript` judges the whole answer as one agent turn, against your
+[transcript rules](/adhere/checking-transcripts/), instead of linting its code.
+
+### The progress lines
+
+Progress goes to stderr. The first line names the Baseten run and the model.
+Then there is one line for each step, with:
+
+- **The step**, out of the steps you asked for.
+- **Usable groups.** A group is the answers to one prompt. An answer is
+  rewarded against the others in its group, so a group whose answers all got
+  the same reward teaches nothing and is not used. When no group of a step is
+  usable, the step trains nothing and adhere samples again. After three such
+  steps in a row, training stops with an error: your rules do not tell the
+  answers apart.
+- **Answers with code**, out of the answers that were scored.
+- **Mean reward**, from 0 to 1. Higher is better.
+- **Mean findings.** Lower is better.
+- **The spend so far**, by adhere's count.
+
+When the spend limit stops training, a line says how much was spent and what
+the next call could have cost.
+
+At the end, train prints the adapter's path at Baseten, the file it is
+recorded in, how many prompts it trained on and held out, the steps done out
+of the steps asked for, and the metered spend.
+
+The record is in the project's transcript history folder, under `loops/`.
+A project keeps one adapter: training again replaces it.
+
+## Ask the tuned model
+
+```sh
+adhere loops ask "Write a retry helper"
+```
+
+Or pass the prompt on stdin:
+
+```sh
+adhere loops ask < prompt.txt
+```
+
+The answer is the only thing on stdout, so you can pipe it or save it. The
+prompt is sent to Baseten. The answer is not linted.
+
+No model stays deployed between calls. Each call starts a serverless sampler
+for the adapter and stops it afterwards, so an answer can take a while.
+
+## Compare with the untuned model
+
+```sh
+adhere loops compare
+```
+
+Both models, the one before tuning and your adapter, answer every held-out
+prompt. Training never saw these prompts. Each answer is scored the way
+training scored it, with the same rules and presets.
+
+`--samples` sets how many answers each model gives to each prompt. The
+default is 3. `--max-usd` is the spend limit, 2 US dollars by default. When
+the comparison could cost more, adhere refuses it before any answer, so the
+totals never cover only part of the prompts. `--json` prints every answer
+with its score instead of the table.
+
+### Read the table
+
+The table has a row for the untuned model, `base`, and a row for your
+adapter, `tuned`.
+
+| Column       | What it counts                                                    |
+| ------------ | ----------------------------------------------------------------- |
+| `answers`    | The answers the model gave.                                       |
+| `unscored`   | The answers the judge could not score. No other column has them.  |
+| `findings`   | The findings against all scored answers together.                 |
+| `with code`  | The answers with code that a rule judged.                         |
+| `code lines` | The lines of code in all scored answers, without the blank lines. |
+
+Two more lines follow: whether every tuned answer contains code, and the
+metered spend.
+
+Read it in this order:
+
+1. **`findings` should be lower for `tuned`.** That is what training rewards.
+2. **`with code` should not drop.** An answer without code has no findings
+   either. If the last lines say that not every tuned answer contains code,
+   lower findings may only mean fewer answers were judged.
+3. **`code lines` should stay close to `base`.** Less code has fewer findings.
+   A tuned model with far fewer lines learned to write less, not to follow
+   your rules.
+4. **`unscored` should be 0 or close to it.** Unscored answers are missing
+   from the other columns, so many of them make the rows hard to compare.
+
+## Cost
+
+- **A Baseten workspace budget does not stop training.** `--max-usd` is the
+  limit. With the defaults, a training run and a comparison spend at most 7 US
+  dollars at Baseten together: 5 and 2.
+- **The limit uses adhere's own count.** It counts tokens at your workspace's
+  prices, and where Baseten's billing is unclear it assumes the dearer case.
+  Your Baseten invoice is what you pay.
+- **The rule judge's cost is not metered.** Every answer is a request to the
+  judge, never answered from the [cache](/adhere/cache/), and `--max-usd` does
+  not cover it. With the defaults, ten training steps score 320 answers, and a
+  comparison scores 180.
+
+## Known limits
+
+- **The reward counts findings, not usefulness.** Nothing checks that an
+  answer does what the prompt asked. Shorter code has fewer findings, so a
+  model can score better by writing less. That is why the table shows
+  `code lines`.
+- **Answers are one-shot.** The model sees the prompt alone. It cannot read
+  your repository or run tools, so a prompt such as "fix the failing test"
+  gets a guess.
+- **Rules scoped to directories do not match answers.** adhere lints each code
+  block as a file named `answer-1.ts`, `answer-2.py` and so on, in the
+  directory you run from. A rule limited by `include.paths` to a directory
+  such as `src/**`, or kept in a nested directory, never judges an answer.
+  Rules limited by `include.names`, such as `*.ts`, work.
+- **Only some languages count as code.** A fenced block counts when its tag is
+  `ts`, `tsx`, `js`, `jsx`, `mjs`, `cjs`, `py`, `go`, `rs`, `java`, `rb` or
+  `sh`, or a full name such as `typescript`, `python` or `bash`.
+- **Too few prompts are held out to prove much.** With 30 prompts, a small
+  difference between the rows can be chance.
+
+## Clean up in Baseten
+
+adhere deactivates every run and sampler it started before a command ends,
+also when you press Ctrl-C. Wait for it to finish: it is stopping what bills.
+
+If a command is killed before that, it says that a run or sampler may still
+be active. The next `adhere loops` command in the project deactivates what was
+left. To make sure, look for active runs named `adhere` in your Baseten
+workspace.
+
+What stays at Baseten:
+
+- **Checkpoints.** Each training step saves one, and the last is your
+  adapter. Baseten deletes them under your workspace's
+  [checkpoint expiry](https://docs.baseten.co/loops/checkpoint-expiry) policy.
+  After your adapter expires, train again.
+
+To remove the adapter's record from your machine, delete the `loops` folder
+that holds the file `adhere loops train` printed. To remove the Baseten key,
+run `adhere logout`.
+
+Every flag is in the [command reference](/adhere/reference/commands/).
