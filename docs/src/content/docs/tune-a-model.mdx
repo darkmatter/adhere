@@ -47,33 +47,27 @@ asks before it sends anything. Answer no, and nothing is sent.
 
 :::note[Preview release]
 `adhere loops` is not in a stable release yet. Until it is, install the
-preview release `loops-preview-1` on macOS or Linux:
+preview release `loops-preview-2`:
 
 ```sh
-curl -fsSL https://github.com/darkmatter/adhere/raw/loops-preview-1/scripts/install.sh | ADHERE_VERSION=loops-preview-1 sh
+curl -fsSL https://github.com/darkmatter/adhere/raw/loops-preview-2/scripts/install.sh | ADHERE_VERSION=loops-preview-2 sh
 ```
 
-On Windows, download the executable from the
-[release's page](https://github.com/darkmatter/adhere/releases/tag/loops-preview-1).
 :::
 
 You need:
 
-- **A supported platform.** The Baseten Loops SDK supports macOS 11 or later
-  on Apple silicon, Linux on x86-64 and ARM64 with glibc 2.28 or later, and
-  Windows on x86-64. adhere has an executable for each of them. It also has
-  one for Intel Macs, where `adhere loops` cannot run: the SDK has no build
-  for them.
+- **A supported platform.** `adhere loops` works on macOS with Apple silicon,
+  and on Linux on x86-64 and ARM64 with glibc 2.28 or later. It does not
+  support Windows yet. It cannot run on Intel Macs either: the Baseten Loops
+  SDK has no build for them.
 - **uv.** adhere runs its trainer, a Python script, with
   [uv](https://docs.astral.sh/uv/). uv installs Python and the Baseten Loops
-  SDK itself, so you set up no Python project. On macOS and Linux:
+  SDK itself, so you set up no Python project:
 
   ```sh
   curl -LsSf https://astral.sh/uv/install.sh | sh
   ```
-
-  On Windows, see
-  [Installing uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 - **Two API keys**, saved once with [`adhere login`](/adhere/install/#login).
   Run it twice. The first time, choose the TypeSafe AI key, which the rule
@@ -364,10 +358,14 @@ once all of them are confirmed inactive.
   confirm that this worked, and says so. The next `adhere loops` command in
   the project deactivates what the record lists again, to make sure.
 - **When a command is killed or fails to deactivate something.** It says that
-  a run or sampler may still be active and billing. The next `adhere loops`
-  command in the project deactivates what the record lists before it does its
-  own work. If that fails too, the record is kept and the warning is printed
-  again.
+  a run or sampler may still be active and billing, and names the record's
+  file. The next `adhere loops` command in the project deactivates what the
+  file lists before it does its own work.
+- **When a left-over cannot be deactivated.** This happens, for example, when
+  you deleted the run in the Baseten dashboard. Every `adhere loops` command
+  in the project then fails, keeps the file and prints the warning again.
+  Check in Baseten that none of the runs and samplers the file lists is
+  active, then delete the file. The commands work again.
 - **One command at a time.** While an `adhere loops` command runs in a
   project, a second one there is refused. adhere knows the first by the
   process id in the record. After a reboot, another program can have that id.

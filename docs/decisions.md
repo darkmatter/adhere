@@ -556,7 +556,10 @@ event per line on stdout, and it calls `adhere loops score` to score an answer.
 There is no Python project in the repository: no `pyproject.toml`, no lock
 file, no virtual environment to keep. The price is that uv must be on `PATH`
 for `adhere loops`, which says so when it is missing, and that the feature
-works only on the platforms the SDK has builds for.
+works only where the SDK has a build and adhere can stop the script cleanly:
+macOS on Apple silicon and Linux with glibc. Windows is refused for now. A
+child process is ended by force there, so an interrupted script could not
+deactivate what it started at Baseten.
 
 ## A model's answer is scored as files in memory, without the cache
 
