@@ -140,13 +140,33 @@ const advantagesOf = (call: Call | undefined): ReadonlyArray<number> =>
     }>
   ).map((datum) => datum.loss_fn_inputs.advantages.data.at(-1) ?? 0);
 
+/** The different user prompts a command put to the model's chat template, sorted. */
+const promptsOf = (calls: ReadonlyArray<Call>): ReadonlyArray<string> =>
+  [
+    ...new Set(
+      methodsOf(calls, "apply_chat_template").flatMap((call) => {
+        // The stand-in logs the messages as the trainer passed them.
+        const conversation = call.args["conversation"] as ReadonlyArray<{
+          readonly role: string;
+          readonly content: string;
+        }>;
+        return conversation
+          .filter((message) => message.role === "user")
+          .map((message) => message.content);
+      }),
+    ),
+  ].toSorted();
+
 const deactivatedRun: Call = { method: "deactivate_run", args: { run_id: "fake-run" } };
 
 describe("adhere loops", () => {
   it("trains on captured prompts, answers with the adapter, compares it with the base model, and refuses a run past the spend limit", async () => {
     const { adhere, turn, kept } = await project();
-    await turn("one", "Write a TypeScript function that adds two numbers.");
-    await turn("two", "Write a TypeScript function that parses a port number.");
+    const prompts = [
+      "Write a TypeScript function that adds two numbers.",
+      "Write a TypeScript function that parses a port number.",
+    ];
+    for (const [index, prompt] of prompts.entries()) await turn(`session-${index}`, prompt);
 
     // Two steps of one prompt, three answers each: the stand-in's clean, `: any` and no-code answers.
     const train = (...flags: ReadonlyArray<string>) =>
@@ -184,7 +204,17 @@ describe("adhere loops", () => {
       adapter: "bt://loops:fake-run/sampler_weights/step-2",
       steps: 2,
     });
-    expect((await kept("held-out.jsonl")).trim().split("\n")).toHaveLength(1);
+    const heldOut = (await kept("held-out.jsonl"))
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const prompt: { readonly text: string } = JSON.parse(line);
+        return prompt.text;
+      });
+    expect(heldOut).toHaveLength(1);
+    expect(prompts).toContain(heldOut[0]);
+    // Training saw the other prompt and never the held-out one, or the comparison would mean nothing.
+    expect(promptsOf(trained.calls)).toEqual(prompts.filter((prompt) => !heldOut.includes(prompt)));
 
     const asked = await adhere("", "loops", "ask", "Write a function that adds two numbers.");
     expect(asked.stdout).toContain(CLEAN_CODE);
@@ -193,6 +223,7 @@ describe("adhere loops", () => {
     // One held-out prompt, three answers from each model.
     const compared = await adhere("", "loops", "compare", "--json");
     expect(compared.code).toBe(0);
+    expect(promptsOf(compared.calls)).toEqual(heldOut);
     const comparison = JSON.parse(compared.stdout);
     expect(comparison).toMatchObject({
       adapter: "bt://loops:fake-run/sampler_weights/step-2",

@@ -8,7 +8,10 @@ import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 // A Bun text import, as `cli.ts` imports the skills: the compiled binary carries the script.
 import script from "./adhere_loops.py" with { type: "text" };
 
-/** uv is missing, the script could not be started, or it ended without finishing its job. */
+/**
+ * The platform is Windows, uv is missing, the script could not be started,
+ * or it ended without finishing its job.
+ */
 export class LoopsUnavailable extends Schema.TaggedError<LoopsUnavailable>()("LoopsUnavailable", {
   message: Schema.String,
 }) {}
@@ -18,8 +21,21 @@ const refused = (message: string) => LoopsUnavailable.make({ message });
 const JobJson = Schema.fromJsonString(Job);
 const EventJson = Schema.fromJsonString(Event);
 
-/** uv's path. uv runs the script and installs what the script declares; adhere does not bundle it. */
+/**
+ * uv's path. uv runs the script and installs what the script declares; adhere
+ * does not bundle it.
+ *
+ * Windows is refused first, here, where every `adhere loops` command that
+ * reaches Baseten passes. Effect's spawner ends a child there with
+ * `taskkill /F`, so an interrupted script could not deactivate what it
+ * started, and nothing of this has been run on Windows.
+ */
 export const requireUv: Effect.Effect<string, LoopsUnavailable> = Effect.suspend(() => {
+  if (process.platform === "win32") {
+    return Effect.fail(
+      refused("`adhere loops` does not support Windows yet; it works on macOS and Linux."),
+    );
+  }
   const uv = Bun.which("uv");
   return uv === null
     ? Effect.fail(

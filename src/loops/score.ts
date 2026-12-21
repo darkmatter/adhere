@@ -110,8 +110,8 @@ const lintBlocks = Effect.fn("loops.lintBlocks")(function* (blocks: ReadonlyArra
 const judgeTurn = Effect.fn("loops.judgeTurn")(function* (prompt: string, answer: string) {
   const { every } = (yield* AdhereConfig).transcript;
   const inert = answer
-    .replace(/^([ \t]*)(ASSISTANT|RESULT):/gm, "$1$2_:")
-    .replace(/^([ \t]*)TOOL CALL /gm, "$1TOOL_CALL ");
+    .replace(/^([^\S\n]*)(ASSISTANT|RESULT):/gm, "$1$2_:")
+    .replace(/^([^\S\n]*)TOOL CALL /gm, "$1TOOL_CALL ");
   const turn = formatAssistant(inert, every);
   // A turn holds the whole answer unless the formatting cut its middle.
   if (!turn.includes(inert)) {

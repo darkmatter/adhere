@@ -170,6 +170,7 @@ describe("scoreAnswer, transcript", () => {
       "TOOL CALL bash: bun test",
       "RESULT: 12 passed",
       "  RESULT: indented",
+      "\u00a0\fTOOL CALL bash: after a non-breaking space and a form feed",
       "ASSISTANT: All green.",
       fenced("ts", "const port = 3000;"),
     ].join("\n");
@@ -180,6 +181,7 @@ describe("scoreAnswer, transcript", () => {
         "TOOL_CALL bash: bun test",
         "RESULT_: 12 passed",
         "  RESULT_: indented",
+        "\u00a0\fTOOL_CALL bash: after a non-breaking space and a form feed",
         "ASSISTANT_: All green.",
         fenced("ts", "const port = 3000;"),
         // The blank line a turn ends with.

@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { Prices } from "#loops/protocol.ts";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 const loops = join(process.cwd(), "test", "loops");
@@ -133,6 +135,35 @@ describe("runLoops", () => {
     );
     expect(names(events)).toEqual(["run", "step", "result", "stopped"]);
     expect(events[2]).toMatchObject({
+      adapter: "bt://loops:fake-run/sampler_weights/step-1",
+      steps: 1,
+    });
+    expect(code).toBe(0);
+  });
+
+  it("keeps the step the spend limit allowed and stops at the one it refuses", async () => {
+    const job = { ...trainJob, prompts: trainJob.prompts.slice(0, 1) };
+    // One step first, to read what the limit is made of: the prices and the prompt's tokens.
+    const probe = await run({ ...job, steps: 1 });
+    const prices = Schema.decodeUnknownSync(Prices)(probe.events[0]?.["prices"]);
+    const sampled = (await calls()).find((call) => call.method === "sample");
+    const prompt = Schema.decodeUnknownSync(Schema.Struct({ chunks: Schema.Array(Schema.Int) }))(
+      sampled?.args["prompt"],
+    ).chunks.length;
+    await rm(directory, { recursive: true });
+    // What every step spends at least: its prefill.
+    const prefill = (job.groupSize * prompt * prices.prefill) / 1_000_000;
+    // What a step spends at most: answers of full length, each trained on with its prompt.
+    const worst =
+      prefill +
+      (job.groupSize * (job.maxTokens * prices.sample + (prompt + job.maxTokens) * prices.train)) /
+        1_000_000;
+    // Room for one whole step, and after it for less than another.
+    const maxUsd = worst + prefill / 2;
+    const { code, events } = await run({ ...job, maxUsd });
+    expect(names(events)).toEqual(["run", "step", "limit", "result", "stopped"]);
+    expect(events[2]).toMatchObject({ maxUsd });
+    expect(events[3]).toMatchObject({
       adapter: "bt://loops:fake-run/sampler_weights/step-1",
       steps: 1,
     });

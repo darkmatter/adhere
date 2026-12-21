@@ -7,6 +7,7 @@ BASETEN_LOOPS_STAND_IN_HANG=<method> makes it sleep until it is interrupted.
 BASETEN_LOOPS_STAND_IN_ALIKE_AFTER=<n> makes a run's sampler return only the clean
 answer once `optim_step` has been called n times, so no later group can be trained on.
 A client's `deactivate()` is logged as `deactivate_run` or `deactivate_sampler`.
+The key must equal BASETEN_LOOPS_STAND_IN_KEY, or `stand-in` when that is not set.
 """
 
 import dataclasses
@@ -418,13 +419,15 @@ class ServiceClient:
         team=None,
         availability_model=None,
     ):
+        key = api_key or os.environ.get("BASETEN_API_KEY")
         _call(
             "ServiceClient",
-            has_api_key=bool(api_key or os.environ.get("BASETEN_API_KEY")),
+            has_api_key=bool(key),
             client_info=client_info or os.environ.get("BASETEN_LOOPS_CLIENT_INFO"),
         )
-        if not (api_key or credentials or os.environ.get("BASETEN_API_KEY")):
-            raise RuntimeError("BASETEN_API_KEY is not set")
+        # The key itself, not just a key: a masked or placeholder value must not pass.
+        if key != os.environ.get("BASETEN_LOOPS_STAND_IN_KEY", "stand-in"):
+            raise RuntimeError("401 Unauthorized: this is not the key the stand-in expects")
         self._runs = []
         self._samplers = []
 

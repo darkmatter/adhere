@@ -284,7 +284,8 @@ def train(job, service, meter):
             .result(timeout=TIMEOUT)
             .metrics
         )
-        meter.add(train=metrics.get("num_tokens") or trained)
+        # The larger of the trainer's count and this script's own, so the meter never runs behind.
+        meter.add(train=max(metrics.get("num_tokens") or 0, trained))
         done += 1
         sampler = training.save_weights_and_get_sampling_client(f"step-{done}")
         emit(
@@ -376,6 +377,36 @@ def stop_session(service):
     return [run.id for run in runs], [sampler.id for sampler in samplers]
 
 
+def brief(problem):
+    """An error in a few words: its type and the start of its first line."""
+    lines = str(problem).strip().splitlines()
+    return f"{type(problem).__name__}: {lines[0][:80]}" if lines else type(problem).__name__
+
+
+def stop_left_over(service, cleanup, runs, samplers):
+    """Deactivates what a killed earlier process left active, each on its own.
+
+    One that fails does not keep the others from being tried. Those that went
+    inactive are added to `runs` and `samplers`, which the `stopped` event lists.
+    """
+    failed = []
+    for kind, ids, deactivate, stopped in (
+        ("run", cleanup["runs"], service.deactivate_run, runs),
+        ("sampler", cleanup["samplers"], service.deactivate_sampler, samplers),
+    ):
+        for identifier in ids:
+            try:
+                deactivate(identifier)
+                stopped.append(identifier)
+            except Exception as problem:
+                traceback.print_exc()
+                failed.append(f"{kind} {identifier} ({brief(problem)})")
+    if failed:
+        raise Refused(
+            "Could not deactivate what an earlier command left active: " + "; ".join(failed) + "."
+        )
+
+
 def main():
     signal.signal(signal.SIGINT, interrupted)
     signal.signal(signal.SIGTERM, interrupted)
@@ -386,12 +417,7 @@ def main():
         job = json.loads(sys.stdin.buffer.read())
         service = ServiceClient()
         # What a killed earlier process left active goes first.
-        for run in job["cleanup"]["runs"]:
-            service.deactivate_run(run)
-            runs.append(run)
-        for sampler in job["cleanup"]["samplers"]:
-            service.deactivate_sampler(sampler)
-            samplers.append(sampler)
+        stop_left_over(service, job["cleanup"], runs, samplers)
         meter = Meter(prices_of(service, job["model"]), job["maxUsd"])
         work = train if job["mode"] == "train" else sample
         emit({"event": "result", **work(job, service, meter)})

@@ -121,7 +121,11 @@ export const Event = Schema.Union([
     steps: Schema.optionalKey(Schema.Int),
     expiresAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
-  /** Every run and sampler named in the job or created by it is inactive. */
+  /**
+   * The runs and samplers that were deactivated, of those the job named and
+   * those it created. One that could not be deactivated is absent, and the
+   * caller keeps it recorded.
+   */
   Schema.Struct({
     event: Schema.Literal("stopped"),
     runs: Schema.Array(Schema.String),

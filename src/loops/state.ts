@@ -219,7 +219,7 @@ export const runJob = (
             : Console.error(
                 Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
                   ? `Interrupted. adhere deactivates what this command started at Baseten before it exits, but can no longer confirm that it worked. The next adhere loops command in this project deactivates what ${file} lists again, to make sure.`
-                  : `A Baseten run or sampler may still be active and billing. The next adhere loops command in this project deactivates what ${file} lists.`,
+                  : `A Baseten run or sampler may still be active and billing. The next adhere loops command in this project deactivates what ${file} lists. Once Baseten shows none of them active, you can delete the file.`,
               ),
         ),
       );
