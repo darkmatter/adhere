@@ -191,7 +191,9 @@ def datum_of(ids, sequence, advantage):
     )
 
 
-def train(job, service, meter):
+def steps(job, service, meter):
+    """Trains step by step. After each step whose checkpoint is saved, yields the number of
+    steps so far and the sampler of that checkpoint."""
     size, limit = job["groupSize"], job["maxTokens"]
     training = service.create_lora_training_client(
         base_model=job["model"],
@@ -308,8 +310,9 @@ def train(job, service, meter):
         )
         # The larger of the trainer's count and this script's own, so the meter never runs behind.
         meter.add(train=max(metrics.get("num_tokens") or 0, trained))
+        # A step counts once its checkpoint is saved, so the adapter reported always exists.
+        sampler = training.save_weights_and_get_sampling_client(f"step-{done + 1}")
         done += 1
-        sampler = training.save_weights_and_get_sampling_client(f"step-{done}")
         emit(
             {
                 "event": "step",
@@ -323,6 +326,27 @@ def train(job, service, meter):
                 "meanFindings": sum(score["findings"] for score in scores) / len(scores),
                 "spentUsd": meter.spent,
             }
+        )
+        yield done, sampler
+
+
+def train(job, service, meter):
+    done, sampler = 0, None
+    try:
+        for done, sampler in steps(job, service, meter):
+            pass
+    except Exception as problem:
+        if done == 0:
+            raise
+        # Each finished step has a saved checkpoint at Baseten, so what the run trained is kept.
+        reason = (
+            str(problem)
+            if isinstance(problem, Refused)
+            else f"{type(problem).__name__}: {problem}"
+        )
+        note(
+            f"training ended after {done} of {job['steps']} steps because step {done + 1} "
+            f"failed. The adapter trained up to there is kept. {' '.join(reason.split())}"
         )
     if done == 0:
         raise Refused("No step was trained: no group of answers differed in reward.")

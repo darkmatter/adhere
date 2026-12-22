@@ -4,6 +4,8 @@ It makes no network calls. Every call is appended as one JSON line
 (`{"method": ..., "args": {...}}`) to the file named by BASETEN_LOOPS_STAND_IN_LOG.
 BASETEN_LOOPS_STAND_IN_FAIL=<method> makes that method raise, and
 BASETEN_LOOPS_STAND_IN_HANG=<method> makes it sleep until it is interrupted.
+BASETEN_LOOPS_STAND_IN_FAIL_AFTER=<n> makes the method fail only once `optim_step` has
+been called n times.
 BASETEN_LOOPS_STAND_IN_ALIKE_AFTER=<n> makes a run's sampler return only the clean
 answer once `optim_step` has been called n times, so no later group can be trained on.
 A client's `deactivate()` is logged as `deactivate_run` or `deactivate_sampler`.
@@ -42,13 +44,18 @@ def _plain(value):
     return value
 
 
+# How many times `optim_step` was called: what the two *_AFTER switches count.
+_optim_steps = 0
+
+
 def _call(method, **args):
     """Record one call, then fail or hang when the environment asks for it."""
     path = os.environ.get("BASETEN_LOOPS_STAND_IN_LOG")
     if path:
         with open(path, "a", encoding="utf-8") as log:
             log.write(json.dumps({"method": method, "args": _plain(args)}) + "\n")
-    if os.environ.get("BASETEN_LOOPS_STAND_IN_FAIL") == method:
+    fail_after = int(os.environ.get("BASETEN_LOOPS_STAND_IN_FAIL_AFTER", "0"))
+    if os.environ.get("BASETEN_LOOPS_STAND_IN_FAIL") == method and _optim_steps >= fail_after:
         raise RuntimeError(f"stand-in failure in {method}")
     if os.environ.get("BASETEN_LOOPS_STAND_IN_HANG") == method:
         while True:
@@ -346,7 +353,6 @@ class TrainingClient:
         self._run = run
         self._pending_tokens = 0
         self._saved = 0
-        self._steps = 0
 
     @property
     def run_id(self):
@@ -363,7 +369,7 @@ class TrainingClient:
         self._saved += 1
         path = f"bt://loops:{self._run.id}/sampler_weights/{name or f'weights-{self._saved}'}"
         alike_after = os.environ.get("BASETEN_LOOPS_STAND_IN_ALIKE_AFTER")
-        alike = alike_after is not None and self._steps >= int(alike_after)
+        alike = alike_after is not None and _optim_steps >= int(alike_after)
         return SamplingClient(self._run.sampler, (CLEAN,) if alike else MIX, path, run=self._run)
 
     def forward_backward(self, data, loss_fn="cross_entropy", loss_fn_config=None, top_k_logprobs=0):
@@ -382,6 +388,7 @@ class TrainingClient:
         return _Future(ForwardBackwardOutput(loss=0.0, metrics={"num_tokens": tokens}, loss_fn_outputs=outputs))
 
     def optim_step(self, adam_params):
+        global _optim_steps
         _call("optim_step", adam_params=adam_params)
         metrics = {
             "num_tokens": self._pending_tokens,
@@ -389,7 +396,7 @@ class TrainingClient:
             "lr": adam_params.learning_rate,
         }
         self._pending_tokens = 0
-        self._steps += 1
+        _optim_steps += 1
         return _Future(OptimStepResponse(metrics=metrics))
 
     def deactivate(self):

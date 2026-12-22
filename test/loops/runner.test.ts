@@ -141,6 +141,29 @@ describe("runLoops", () => {
     expect(code).toBe(0);
   });
 
+  it("keeps the adapter of the finished steps when a later step fails", async () => {
+    // The third step is applied but its checkpoint is not saved, so the adapter is the second's.
+    const { code, events, stderr } = await run(
+      { ...trainJob, steps: 4 },
+      {
+        BASETEN_LOOPS_STAND_IN_FAIL: "save_weights_and_get_sampling_client",
+        BASETEN_LOOPS_STAND_IN_FAIL_AFTER: "3",
+      },
+    );
+    expect(names(events)).toEqual(["run", "step", "step", "result", "stopped"]);
+    expect(events[3]).toMatchObject({
+      adapter: "bt://loops:fake-run/sampler_weights/step-2",
+      steps: 2,
+    });
+    expect(events[4]).toEqual({ event: "stopped", runs: ["fake-run"], samplers: [] });
+    expect(code).toBe(0);
+    // One line that says what failed, after how many steps, and that the adapter is kept.
+    expect(stderr).toMatch(
+      /after 2 of 4 steps.*kept.*stand-in failure in save_weights_and_get_sampling_client/,
+    );
+    expect((await calls()).at(-1)).toEqual(deactivatedRun);
+  });
+
   it("keeps the step the spend limit allowed and stops at the one it refuses", async () => {
     const job = { ...trainJob, prompts: trainJob.prompts.slice(0, 1) };
     // One step first, to read what the limit is made of: the prices and the prompt's tokens.

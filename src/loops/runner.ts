@@ -98,9 +98,10 @@ const installScript = Effect.gen(function* () {
  *   for the script to deactivate what it created.
  * - uv runs in the script's directory, not the project, so a project's uv
  *   settings do not apply to it.
- * - uv uses a Python it manages itself, at the version the script pins, and
- *   downloads it when it has none. The Python on PATH is never used: it may be
- *   unable to load the SDK's binary wheels.
+ * - uv is told to use a Python it manages itself, at the version the script
+ *   pins, and downloads it when it has none: the Python on PATH may be unable
+ *   to load the SDK's binary wheels. An exported `UV_PYTHON` overrides this:
+ *   uv then runs that interpreter.
  * - After the last event, a non-zero exit fails the stream with the `error`
  *   event's message.
  */
