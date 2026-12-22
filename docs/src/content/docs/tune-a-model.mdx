@@ -70,8 +70,9 @@ You need:
   that uv downloads is a generic Linux executable, which NixOS cannot run
   without it, as
   [nixpkgs' uv page](https://github.com/NixOS/nixpkgs/blob/master/doc/packages/uv.section.md)
-  says. Setting `UV_PYTHON` to a Python built by Nix, the other way that page
-  names, does not work here, because adhere requires uv's own Python.
+  says. If you export `UV_PYTHON`, unset it for `adhere loops`: uv then runs
+  that Python instead of its own, and a Python built by Nix cannot load the
+  SDK's binary packages.
 
 - **Two API keys**, saved once with [`adhere login`](/adhere/install/#login).
   Run it twice. The first time, choose the TypeSafe AI key, which the rule
@@ -238,7 +239,8 @@ of the steps asked for, and the metered spend.
 ### When training ends early
 
 Training can end before the last step and still save an adapter. The steps
-done are then fewer than the steps you asked for. There are two causes:
+done are then fewer than the steps you asked for, and train exits 0. There
+are three causes:
 
 - **The spend limit.** A line says how much was spent and what the next call
   could have cost. The adapter of the steps already done is saved.
@@ -246,10 +248,14 @@ done are then fewer than the steps you asked for. There are two causes:
   group the same reward. A line says after how many steps training ended, and
   the adapter of the steps already done is saved. A run that worked can end
   this way: answers that all break no rule all get the same reward.
+- **A step failed.** Baseten returned an error or timed out, or the rule
+  judge could not be reached for a whole step. A line says what failed and
+  after how many steps, and the adapter of the steps already done is saved.
 
-When either happens before the first step is done, there is no adapter and
-train exits with an error. For the second cause, the error means that your
-rules do not tell the model's answers apart.
+When any of these happens before the first step is done, there is no adapter
+and train exits with an error, exit code 1. For the second cause, the error
+means that your rules do not tell the model's answers apart. Ctrl-C saves no
+adapter either.
 
 The record is in the project's transcript history folder, under `loops/`.
 A project keeps one adapter: training again replaces it.

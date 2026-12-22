@@ -565,14 +565,16 @@ child process is ended by force there, so an interrupted script could not
 deactivate what it started at Baseten.
 
 With `--managed-python`, uv runs the script on a Python it downloads and
-manages itself, never on the `python` found on `PATH`. On a machine whose own
+manages itself, not on the `python` found on `PATH`. On a machine whose own
 Python cannot load the SDK's binary packages, as on NixOS, the run failed
 before it reached Baseten. uv's own pinned Python is the same interpreter on
 every machine and does not depend on the system's. The price is a download of
 a Python build on first use, once, even when the machine has a usable Python.
 That build is a generic Linux executable, so NixOS runs it only with nix-ld
-enabled, and pointing uv at a Python built by Nix with `UV_PYTHON` is not a
-way around it.
+enabled. The flag does not cover an exported `UV_PYTHON`: on uv 0.13.10, uv
+ran that interpreter in spite of it, and a Python built by Nix could not load
+the SDK's binary wheels. So the docs tell such users to unset it for
+`adhere loops`.
 
 ## A model's answer is scored as files in memory, without the cache
 
@@ -631,9 +633,8 @@ The first defaults of `adhere loops train` were 10 steps, 4 prompts a step, 8
 answers a prompt, and a learning rate of 0.00002. They copied Baseten's
 quickstart, a toy with 16-token answers. Baseten's hand-written RL example
 (https://docs.baseten.co/examples/rl-sdk-loop.md) steps at 0.0001, which is
-also the SDK's default for `AdamParams`. Ten steps of 32 answers at 0.00002
-are 15 times less learning rate times steps than that example's rate over 30
-steps, and a quarter of the answers.
+also the SDK's default for `AdamParams`. So the first defaults stepped at a
+fifth of that rate, for 10 steps of 32 answers.
 
 A trial on one project, on 21 December 2026, showed what a step has to work
 with. An answer is rewarded against the other answers to its prompt, so a
@@ -643,8 +644,10 @@ findings an answer on that project's prompts, and every answer contained code.
 
 The defaults are now 40 steps, 8 prompts a step and a learning rate of 0.0002.
 Group size, answer length, rank, held-out prompts and the spend limit of 5 US
-dollars stay as they were. One step of 64 answers took 2.1 to 3.6 minutes, the
+dollars stay as they were. Against the first defaults, that is 40 times the
+learning rate times steps, and 8 times the answers: 2,560 against 320. One
+step of 64 answers took 2.1 to 3.6 minutes, the
 first being the slowest, and cost $0.07 to $0.12 at Baseten. The price is that
 a default run takes about an hour and a half instead of minutes, and that the
-rule judge reads 2,560 answers instead of 320. Whether these defaults lower
+rule judge reads eight times the answers. Whether these defaults lower
 the findings of the tuned model has not been measured yet.
