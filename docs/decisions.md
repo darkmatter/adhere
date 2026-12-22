@@ -556,8 +556,9 @@ date after which no newer package is taken. The script
 makes every Baseten call. It reads one job as JSON on stdin and writes one
 event per line on stdout, and it calls `adhere loops score` to score an answer.
 There is no Python project in the repository: no `pyproject.toml`, no lock
-file, no virtual environment to keep. The price is that uv must be on `PATH`
-for `adhere loops`, which says so when it is missing, and that the feature
+file, no virtual environment to keep. The price is that uv, 0.6.8 or later
+for `--managed-python`, must be on `PATH` for `adhere loops`, which says so
+when it is missing, and that the feature
 works only where the SDK has a build and adhere can stop the script cleanly:
 macOS on Apple silicon and Linux with glibc. Windows is refused for now. A
 child process is ended by force there, so an interrupted script could not

@@ -68,8 +68,9 @@ unrelated package.
 ## uv, for `adhere loops`
 
 [`adhere loops`](/adhere/tune-a-model/) runs its trainer, a Python script, with
-[uv](https://docs.astral.sh/uv/), which must be on your `PATH`. uv installs
-the script's Python and packages itself. No other command needs it.
+[uv](https://docs.astral.sh/uv/) 0.6.8 or later, which must be on your `PATH`.
+uv installs the script's Python and packages itself. No other command needs
+it.
 
 ## Login
 
