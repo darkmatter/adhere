@@ -22,6 +22,7 @@ Exit codes: 0 after `result`; 1 after `error`; 130 when interrupted. A
 """
 
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -32,6 +33,17 @@ import traceback
 # code included, goes to stderr instead.
 EVENTS = os.fdopen(os.dup(1), "w")
 os.dup2(2, 1)
+
+# Three notices that report no problem, each turned off by its library's own
+# switch, so that what reaches stderr is worth reading:
+# - transformers advises at import that PyTorch is missing. Tokenizing needs none.
+# - The SDK says how to get its lifecycle logs unless this logger has INFO on.
+#   Nothing here handles INFO records, so turning it on prints nothing.
+# - transformers' config loader warns that it has no class for the model's type,
+#   which a tokenizer does not need. That loader's warnings go; its errors stay.
+os.environ.setdefault("TRANSFORMERS_NO_ADVISORY_WARNINGS", "1")
+logging.getLogger("baseten.loops.service_client").setLevel(logging.INFO)
+logging.getLogger("transformers.configuration_utils").setLevel(logging.ERROR)
 
 from baseten.loops import (  # noqa: E402
     AdamParams,
