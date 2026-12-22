@@ -1175,7 +1175,8 @@ const maxUsdFlag = (fallback: number, description: string) =>
   );
 
 const DEFAULT_LOOPS_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214";
-const DEFAULT_LEARNING_RATE = 0.00002;
+// Why train steps 40 times over 8 prompts at this rate: "Training defaults" in docs/decisions.md.
+const DEFAULT_LEARNING_RATE = 0.0002;
 
 /**
  * `adhere loops train`: tune an adapter on this project's prompts. Progress
@@ -1193,8 +1194,8 @@ const loopsTrainCommand = Command.make(
         `The Baseten model to tune, one that Baseten Loops supports. The default is ${DEFAULT_LOOPS_MODEL}.`,
       ),
     ),
-    steps: countFlag("steps", 10, "How many training steps to run."),
-    batch: countFlag("batch", 4, "How many prompts a step samples answers for."),
+    steps: countFlag("steps", 40, "How many training steps to run."),
+    batch: countFlag("batch", 8, "How many prompts a step samples answers for."),
     groupSize: countFlag(
       "group-size",
       8,
