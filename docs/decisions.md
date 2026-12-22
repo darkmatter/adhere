@@ -570,6 +570,9 @@ Python cannot load the SDK's binary packages, as on NixOS, the run failed
 before it reached Baseten. uv's own pinned Python is the same interpreter on
 every machine and does not depend on the system's. The price is a download of
 a Python build on first use, once, even when the machine has a usable Python.
+That build is a generic Linux executable, so NixOS runs it only with nix-ld
+enabled, and pointing uv at a Python built by Nix with `UV_PYTHON` is not a
+way around it.
 
 ## A model's answer is scored as files in memory, without the cache
 
@@ -621,3 +624,27 @@ runs and samplers a command started until the script reports them inactive, so
 the next command deactivates what a killed or interrupted one left. The price
 is that each call may wait for capacity, and that
 the adapter can be run only until Baseten expires its checkpoint.
+
+## Training defaults: 40 steps of 64 answers at a learning rate of 0.0002
+
+The first defaults of `adhere loops train` were 10 steps, 4 prompts a step, 8
+answers a prompt, and a learning rate of 0.00002. They copied Baseten's
+quickstart, a toy with 16-token answers. Baseten's hand-written RL example
+(https://docs.baseten.co/examples/rl-sdk-loop.md) steps at 0.0001, which is
+also the SDK's default for `AdamParams`. Ten steps of 32 answers at 0.00002
+are 15 times less learning rate times steps than that example's rate over 30
+steps, and a quarter of the answers.
+
+A trial on one project, on 21 December 2026, showed what a step has to work
+with. An answer is rewarded against the other answers to its prompt, so a
+group whose answers all got the same reward trains nothing. Of 24 groups of 8
+answers, 14 were usable, or 58%. The untuned default model averaged about 2.1
+findings an answer on that project's prompts, and every answer contained code.
+
+The defaults are now 40 steps, 8 prompts a step and a learning rate of 0.0002.
+Group size, answer length, rank, held-out prompts and the spend limit of 5 US
+dollars stay as they were. One step of 64 answers took 2.1 to 3.6 minutes, the
+first being the slowest, and cost $0.07 to $0.12 at Baseten. The price is that
+a default run takes about an hour and a half instead of minutes, and that the
+rule judge reads 2,560 answers instead of 320. Whether these defaults lower
+the findings of the tuned model has not been measured yet.

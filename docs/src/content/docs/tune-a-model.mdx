@@ -66,6 +66,13 @@ You need:
   curl -LsSf https://astral.sh/uv/install.sh | sh
   ```
 
+  On NixOS, enable nix-ld with `programs.nix-ld.enable = true`: the Python
+  that uv downloads is a generic Linux executable, which NixOS cannot run
+  without it, as
+  [nixpkgs' uv page](https://github.com/NixOS/nixpkgs/blob/master/doc/packages/uv.section.md)
+  says. Setting `UV_PYTHON` to a Python built by Nix, the other way that page
+  names, does not work here, because adhere requires uv's own Python.
+
 - **Two API keys**, saved once with [`adhere login`](/adhere/install/#login).
   Run it twice. The first time, choose the TypeSafe AI key, which the rule
   judge needs. The second time, choose the Baseten key. Create the Baseten key
@@ -180,19 +187,28 @@ at least one step is still saved.
 | Flag              | Default                                | What it sets                                           |
 | ----------------- | -------------------------------------- | ------------------------------------------------------ |
 | `--model`         | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | The Baseten model to tune.                             |
-| `--steps`         | `10`                                   | How many training steps to run.                        |
-| `--batch`         | `4`                                    | How many prompts a step samples answers for.           |
+| `--steps`         | `40`                                   | How many training steps to run.                        |
+| `--batch`         | `8`                                    | How many prompts a step samples answers for.           |
 | `--group-size`    | `8`                                    | How many answers a step samples for each prompt.       |
 | `--max-tokens`    | `1024`                                 | The most tokens one answer may have.                   |
 | `--max-seq-len`   | `8192`                                 | The most tokens a prompt and its answer have together. |
-| `--learning-rate` | `0.00002`                              | The optimizer's learning rate.                         |
+| `--learning-rate` | `0.0002`                               | The optimizer's learning rate.                         |
 | `--rank`          | `8`                                    | The rank of the LoRA adapter.                          |
 | `--held-out`      | `30`                                   | How many prompts to keep out of training.              |
 | `--max-usd`       | `5`                                    | The spend limit, in US dollars.                        |
 | `--type`          | `code`                                 | How an answer is scored.                               |
 
-With the defaults, one step samples 8 answers to each of 4 prompts, so the
-rule judge reads 32 answers a step.
+With the defaults, one step samples 8 answers to each of 8 prompts, so the
+rule judge reads 64 answers a step.
+
+A default run is long. Measured on 21 December 2026 with the default model,
+one step took about 2.3 minutes and cost about $0.09 at Baseten. So the 40
+steps take about an hour and a half and cost about $4. Baseten's prices that
+day, in US dollars per million tokens, were 0.48 for the tokens of a prompt,
+2.88 for sampled tokens and 3.984 for trained tokens. These numbers are
+measured, not promised: your prompts, your rules and Baseten's prices change
+them. The spend limit stays the upper bound: 5 US dollars. For a shorter run,
+lower `--steps`.
 
 `--type transcript` judges the whole answer as one agent turn, against your
 [transcript rules](/adhere/checking-transcripts/), instead of linting its code.
@@ -306,14 +322,15 @@ Read it in this order:
 
 - **A Baseten workspace budget does not stop training.** `--max-usd` is the
   limit. With the defaults, a training run and a comparison spend at most 7 US
-  dollars at Baseten together: 5 and 2.
+  dollars at Baseten together: 5 and 2. A default training run measured about
+  $4: see [The defaults](#the-defaults).
 - **The limit uses adhere's own count.** It counts tokens at your workspace's
   prices, and where Baseten's billing is unclear it assumes the dearer case.
   Your Baseten invoice is what you pay.
 - **The rule judge's cost is not metered.** Every answer is a request to the
   judge, never answered from the [cache](/adhere/cache/), and `--max-usd` does
-  not cover it. With the defaults, ten training steps score 320 answers, and a
-  comparison scores 180.
+  not cover it. With the defaults, 40 training steps score 2,560 answers, and
+  a comparison scores 180.
 
 ## Known limits
 
