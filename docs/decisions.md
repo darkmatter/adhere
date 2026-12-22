@@ -658,9 +658,10 @@ The first run, asked for 40 steps, ended by itself after 25, when three steps
 in a row gave every answer of a group the same reward. On the held-out prompts
 the tuned model had 2 findings against the untuned model's 205, but 565 lines
 of code against 2,198, and 22 of its 90 answers did not parse as TypeScript.
-The second run did all of its 14 steps. Its model had 8 findings against 213,
-but 7,569 lines of code against 2,364: long filler, of which 14 of 90 answers
-parsed.
+The second run did all of its 14 steps. Its model had 8 findings against 213
+in the first comparison, but 7,569 lines of code against 2,364: long filler.
+In a second comparison, with 20 findings against 204, only 14 of the 90 tuned
+answers parsed.
 
 Checkpoints of both runs, each sampled on the 30 held-out prompts, place the
 turn. Each run had a checkpoint with over a third fewer findings and answers
