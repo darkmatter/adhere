@@ -2,9 +2,34 @@
 title: "Tune a model on your rules"
 ---
 
+import Walkthrough from "../../components/Walkthrough.astro";
+
 `adhere loops` trains a model to write code that breaks fewer of your rules.
 It uses [Baseten Loops](https://docs.baseten.co/loops/quickstart), Baseten's
 service for reinforcement learning.
+
+<Walkthrough
+  cast="/adhere/adhere-loops.cast"
+  steps={[
+    { at: 0, title: "Log in" },
+    { at: 5.66, title: "Install hooks" },
+    { at: 11.3, title: "Prompt your agents" },
+    { at: 38.46, title: "Import past sessions" },
+    { at: 42.51, title: "Lint" },
+    { at: 52.79, title: "Save the Baseten key" },
+    { at: 59.3, title: "Train" },
+    { at: 92.34, title: "Ask" },
+    { at: 98.97, title: "Compare" },
+  ]}
+/>
+
+The recording runs this page's commands in order: `adhere login`,
+`adhere hooks install`, a prompt each to Claude Code, Codex and omp,
+`adhere transcripts import`, `adhere lint --preset typescript` and
+`adhere lint`, each with `--filter <file>` to keep its output short,
+`adhere login` again for the Baseten key, then `adhere loops train`,
+`adhere loops ask` and `adhere loops compare`. Pauses are cut to 3 seconds, so
+training passes much faster than it runs.
 
 ## What it does
 
@@ -19,6 +44,11 @@ service for reinforcement learning.
 
 The result is a tuned model that you can ask with `adhere loops ask` and
 measure against the untuned model with `adhere loops compare`.
+
+Expect a small gain. In our test project, a default run gave about a tenth to
+a sixth fewer findings, with answers that were still sound. Longer runs gave
+more, and then went wrong: see
+[When more training hurts](#when-more-training-hurts).
 
 The model answers in one shot. It gets the prompt and nothing else: no tools
 and no access to your repository. This shows whether a model can learn your
@@ -188,7 +218,7 @@ at least one step is still saved.
 | Flag              | Default                                | What it sets                                           |
 | ----------------- | -------------------------------------- | ------------------------------------------------------ |
 | `--model`         | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | The Baseten model to tune.                             |
-| `--steps`         | `14`                                   | How many training steps to run.                        |
+| `--steps`         | `8`                                    | How many training steps to run.                        |
 | `--batch`         | `8`                                    | How many prompts a step samples answers for.           |
 | `--group-size`    | `8`                                    | How many answers a step samples for each prompt.       |
 | `--max-tokens`    | `1024`                                 | The most tokens one answer may have.                   |
@@ -202,15 +232,16 @@ at least one step is still saved.
 With the defaults, one step samples 8 answers to each of 8 prompts, so the
 rule judge reads 64 answers a step.
 
-Measured on 21 December 2026 with the default model, over a run of 25 steps,
-one step took about 2.5 minutes and cost about $0.06 at Baseten. So the 14
-default steps take about 35 minutes and cost about $1. Baseten's prices that
-day, in US dollars per million tokens, were 0.48 for the tokens of a prompt,
-2.88 for sampled tokens and 3.984 for trained tokens. These numbers are
-measured, not promised: your prompts, your rules and Baseten's prices change
-them. The spend limit stays the upper bound: 5 US dollars.
+A default run measured 20 minutes and a metered $0.81, on 22 December 2026
+with the default model. In two longer runs, on 21 and 22 December 2026, one
+step took about 2.5 minutes too. It cost about $0.06 at Baseten in one of
+them and about $0.09 in the other. Baseten's prices on 21 December 2026, in US dollars
+per million tokens, were 0.48 for the tokens of a prompt, 2.88 for sampled
+tokens and 3.984 for trained tokens. These numbers are measured, not promised:
+your prompts, your rules and Baseten's prices change them. The spend limit
+stays the upper bound: 5 US dollars.
 
-More steps are not better: see
+More steps are not always better: see
 [When more training hurts](#when-more-training-hurts).
 
 `--type transcript` judges the whole answer as one agent turn, against your
@@ -231,8 +262,8 @@ Then there is one line for each step, with:
   [below](#when-training-ends-early).
 - **Answers with code**, out of the answers that were scored.
 - **Mean reward**, from 0 to 1. Higher is better.
-- **Mean findings.** Lower is better, until it nears zero: see
-  [When more training hurts](#when-more-training-hurts).
+- **Mean findings.** Lower is better, but a model that dodges the rules gets
+  there too: see [When more training hurts](#when-more-training-hurts).
 - **The spend so far**, by adhere's count.
 
 At the end, train prints the adapter's path at Baseten, the file it is
@@ -278,6 +309,12 @@ adhere loops ask < prompt.txt
 The answer is the only thing on stdout, so you can pipe it or save it. The
 prompt is sent to Baseten. The answer is not linted.
 
+The model answers in the language the prompt implies. "Write a retry helper"
+names no language, and in our test the tuned model answered with a complete
+retry helper in Python. Name the file or the language to get code your rules
+apply to: a prompt that named a TypeScript file got a complete TypeScript
+function, whose error message carried the prefix the project's rule asks for.
+
 No model stays deployed between calls. Each call starts a serverless sampler
 for the adapter and stops it afterwards, so an answer can take a while.
 
@@ -302,7 +339,16 @@ with its score instead of the table.
 ### Read the table
 
 The table has a row for the untuned model, `base`, and a row for your
-adapter, `tuned`.
+adapter, `tuned`. This one is from a default run, measured on 22 December
+2026:
+
+```text
+model  answers  unscored  findings  with code  code lines
+base        90         0       217         90        2321
+tuned       90         0       182         90        2295
+every tuned answer contains code: yes
+metered spend: $0.13
+```
 
 | Column       | What it counts                                                    |
 | ------------ | ----------------------------------------------------------------- |
@@ -321,51 +367,82 @@ Read it in this order:
 2. **`with code` should not drop.** An answer without code has no findings
    either. If the last lines say that not every tuned answer contains code,
    lower findings may only mean fewer answers were judged.
-3. **`code lines` should stay close to `base`.** Less code has fewer findings.
-   A tuned model with far fewer lines learned to write less, not to follow
-   your rules.
+3. **`code lines` should not be far from `base`.** Far fewer or far more
+   lines are a warning that the model dodges your rules instead of following
+   them. About half the lines was still fine in the runs
+   [below](#when-more-training-hurts).
 4. **`unscored` should be 0 or close to it.** Unscored answers are missing
    from the other columns, so many of them make the rows hard to compare.
 
+The table above shows a small, real gain. The tuned model had 182 findings
+against 217, which is 16% fewer. Answers are sampled, so a second comparison
+of the same adapter differs: it gave 182 against 203, which is 10% fewer. So
+the gain was about a tenth to a sixth. Over both comparisons it was 364
+against 420, or 13% fewer.
+
+The code was still sound. In the second comparison, 89 of the 90 tuned
+answers parsed as TypeScript, the same as the untuned ones, and all 90
+exported the function the prompt asked for. They were not shorter: 7.7
+comment lines and 21.6 lines of code an answer, against 5.5 and 19.7.
+
+The gain was not the same for every rule. These are the answers with a
+finding, out of 90, in the second comparison:
+
+| Rule                         | Untuned | Tuned |
+| ---------------------------- | ------- | ----- |
+| Error messages with a prefix | 24      | 11    |
+| No `let`                     | 30      | 22    |
+| No `else`                    | 16      | 14    |
+| No loops                     | 43      | 42    |
+| Arrow exports                | 90      | 90    |
+
 ### When more training hurts
 
-The reward counts findings and nothing else. So less code, and code that does
-not parse, score as well as code that follows your rules. A model trained for
-too long learns to dodge the rules instead of following them.
+The reward counts findings and nothing else. So an answer that dodges your
+rules scores as well as one that follows them: less code, code that does not
+parse, or code that leaves out what the prompt asked for. A model trained for
+too long can learn to dodge the rules instead of following them.
 
-Over-training looks like this:
+Three measured runs show it, from 21 and 22 December 2026: two long ones that
+went wrong, and the default one that did not. All used the same project and
+the default model. The project had 88 prompts: 58 were trained on
+and the same 30 held out. It had five code rules: arrow exports, no `let`, no
+loops, no `else`, and error messages with a prefix.
 
-- `findings` is near zero for `tuned`.
-- `code lines` is far lower for `tuned` than for `base`.
-- The tuned answers are fragments, not what the prompt asked for.
+In the tables, each checkpoint answered the 30 held-out prompts once, beside
+the untuned model sampled at the same time. In the last row of each table,
+and in the rows marked "3 answers a prompt", each model gave 3 answers to each
+prompt, so 90 answers. adhere has no command for using an earlier checkpoint:
+each one was measured by pointing a copy of the adapter record at it by hand.
 
-Here is one measured run, from 21 December 2026. The project had 88 prompts: 58
-were trained on and 30 held out. It had five code rules: arrow exports, no
-`let`, no loops, no `else`, and error messages with a prefix. Training was
-asked for 40 steps. It ended by itself after 25, when three steps in a row
-gave every answer of a group the same reward. That took 62 minutes and a
-metered $1.51.
+#### The first run: 25 steps
 
-Each checkpoint below answered the 30 held-out prompts once, beside the
-untuned model sampled at the same time. At step 25, each model gave 3 answers
-to each prompt.
+Training was asked for 40 steps. It ended by itself after 25, when three
+steps in a row gave every answer of a group the same reward. That took 62
+minutes and a metered $1.51.
 
-| Checkpoint | Findings, untuned | Findings, tuned | Fewer | Code lines per answer, untuned | Code lines per answer, tuned | Tuned answers that parse |
-| ---------- | ----------------- | --------------- | ----- | ------------------------------ | ---------------------------- | ------------------------ |
-| Step 8     | 69                | 63              | 9%    | 27.4                           | 15.7                         | 30 of 30                 |
-| Step 12    | 70                | 59              | 16%   | 26.2                           | 12.3                         | 30 of 30                 |
-| Step 16    | 64                | 39              | 39%   | 26.1                           | 11.1                         | 29 of 30                 |
-| Step 20    | 64                | 3               | 95%   | 27.2                           | 8.8                          | 25 of 30                 |
-| Step 25    | 204               | 1               | 99%   | 26.7                           | 6.5                          | 68 of 90                 |
+| Checkpoint                  | Findings, untuned | Findings, tuned | Fewer         | Code lines per answer, untuned | Code lines per answer, tuned | Tuned answers that parse | Tuned answers that export the asked function |
+| --------------------------- | ----------------- | --------------- | ------------- | ------------------------------ | ---------------------------- | ------------------------ | -------------------------------------------- |
+| Step 8                      | 69                | 63              | 9%            | 27.4                           | 15.7                         | 30 of 30                 | 30 of 30                                     |
+| Step 12                     | 70                | 59              | 16%           | 26.2                           | 12.3                         | 30 of 30                 | 30 of 30                                     |
+| Step 16                     | 64                | 39              | 39%           | 26.1                           | 11.1                         | 29 of 30                 | 29 of 30                                     |
+| Step 16, 3 answers a prompt | 202               | 135             | 33%           | 24.4                           | 12.4                         | 85 of 90                 | 90 of 90                                     |
+| Step 20                     | 64                | 3               | 95%           | 27.2                           | 8.8                          | 25 of 30                 | 16 of 30                                     |
+| Step 25                     | 204               | 1               | more than 99% | 26.7                           | 6.5                          | 68 of 90                 | 74 of 90                                     |
 
-- **At step 16, the answers were still good.** The five read by hand were
-  complete and correct, and followed the rules the model had learned: no
+- **At step 16, the model was mostly sound.** The five answers read by hand
+  were complete and correct, and followed the rules the model had learned: no
   `let`, recursion or array methods instead of loops, error messages with a
   prefix. They were also about half as long: of the 15 lines lost per answer,
-  5 were comments and 10 were code.
-- **From step 18 on, the answers turned into short fragments.** The mean
-  findings in the progress lines fell from 1.06 an answer at step 16 to 0.52
-  at step 18, 0.14 at step 19 and 0.02 at step 25.
+  5 were comments and 10 were code. Measured on 90 answers, the model had 33%
+  fewer findings, all 90 answers exported the function the prompt asked for,
+  and 85 parsed as TypeScript, against all 90 untuned ones. The gain was real
+  rule-following. Of 90 answers, 8 had a finding for `let` against 30 untuned
+  ones, 18 for loops against 40, 7 for `else` against 17, and 7 for the error
+  prefix against 25.
+- **At step 20, only 25 of 30 answers parsed.** The mean findings in the
+  progress lines had fallen from 1.06 an answer at step 16 to 0.52 at step
+  18, 0.14 at step 19 and 0.02 at step 25.
 - **At step 25, the table looked best and the model was worst.**
   `adhere loops compare` showed 205 findings for `base` and 2 for `tuned`,
   with 2,198 code lines against 565. In a second comparison, 22 of the 90
@@ -375,29 +452,96 @@ to each prompt.
   none. Asked "Write a retry helper", the tuned model answered with one line
   that defines a `delay` function.
 
-What to do:
+#### The second run: 14 steps
 
-1. **Read some tuned answers.** `adhere loops compare --json` prints every
-   answer, and `adhere loops ask` gives you one. The table does not show
-   whether code parses or does what the prompt asked.
-2. **Compare `code lines`** between `base` and `tuned`.
-3. **Train fewer steps** with `--steps` if the tuned model writes much less.
+Training ran all of its 14 steps. That took 35.5 minutes and a metered $1.31.
 
-The default of 14 steps is where this test project was still healthy. Another
-project's point differs.
+| Checkpoint                  | Findings, untuned | Findings, tuned | Fewer | Code lines per answer, untuned | Code lines per answer, tuned | Tuned answers that parse | Tuned answers that export the asked function |
+| --------------------------- | ----------------- | --------------- | ----- | ------------------------------ | ---------------------------- | ------------------------ | -------------------------------------------- |
+| Step 6                      | 66                | 64              | 3%    | 27.7                           | 17.1                         | 30 of 30                 | 30 of 30                                     |
+| Step 8                      | 68                | 61              | 10%   | 26.9                           | 17.5                         | 30 of 30                 | 30 of 30                                     |
+| Step 10                     | 70                | 44              | 37%   | 26.9                           | 16.9                         | 30 of 30                 | 30 of 30                                     |
+| Step 10, 3 answers a prompt | 206               | 119             | 42%   | 25.5                           | 17.9                         | 90 of 90                 | 90 of 90                                     |
+| Step 14                     | 204               | 20              | 90%   | 27.0                           | 85.3                         | 14 of 90                 | 16 of 90                                     |
+
+- **At step 10, the model was sound.** It had 37% fewer findings on 30
+  answers and 42% fewer on 90. Every answer parsed and exported the function
+  the prompt asked for. It had learned the arrow-export rule, which no other
+  measured model did: 30 of its 90 answers had that finding, against 89
+  untuned ones. And 25 of its 90 answers had no finding at all, against none
+  of the untuned ones.
+- **Then the findings fell fast.** The mean findings in the progress lines
+  were about 2.1 an answer over steps 1 to 7, then 1.53, 2.20 and 1.19 at
+  steps 8, 9 and 10, 0.55 at step 11 and 0.36 at step 14.
+- **At step 14, the model dodged the rules the opposite way: it wrote long
+  filler.** `adhere loops compare` showed 213 findings for `base` and 8 for
+  `tuned`, with 2,364 code lines against 7,569, and every tuned answer
+  contained code. In a second comparison, only 14 of the 90 tuned answers
+  parsed as TypeScript, against 89 of the untuned ones. 73 ran into the token
+  limit before closing their code block. And 16 exported the function the
+  prompt asked for by name, against all 90. The model had learned to leave
+  functions unexported and to add chains of pointless `const` lines.
+
+#### The third run: the default 8 steps
+
+Training ran all of its 8 steps. That took 20 minutes and a metered $0.81.
+The mean findings in the progress lines were 2.41, 2.03, 2.16, 1.91, 2.20,
+1.72, 2.27 and 1.56 an answer.
+
+This model was sound. In two comparisons it had 16% and 10% fewer findings
+than the untuned model. Its answers parsed, exported the function the prompt
+asked for, and were not shorter: see [Read the table](#read-the-table) for
+the numbers.
+
+#### What the three runs show
+
+- **8 steps gave about a tenth to a sixth fewer findings, with sound
+  answers.**
+- **Both longer runs had a checkpoint with a third or more fewer findings
+  and answers that still held up**: step 16 in the first run, with 33% on 90
+  answers, and step 10 in the second, with 42%. In both, the model had turned
+  to dodging within a few steps after it.
+- **The step where that happens differs between runs.** The progress lines
+  dropped below 0.6 findings an answer at step 18 in the first run and at
+  step 11 in the second. No fixed number of steps stops just before it.
+- **At step 8 both longer runs were sound too**, with 9% and 10% fewer
+  findings.
+- **Over-training does not always mean less code.** Comments count as code
+  lines, and the tuned models of the two longer runs wrote none. Their sound
+  checkpoints had 43% to 70% of the untuned model's code lines. Their dodging
+  models had 24% and 32% of them in the first run, and 316% in the second.
+  The default run's model had about as many as the untuned one: 2,295 against
+  2,321.
+
+#### What to do
+
+1. **Read tuned answers.** This is the only reliable check.
+   `adhere loops compare --json` prints every answer, and `adhere loops ask`
+   gives you one. Do they parse? Do they do what the prompt asked?
+2. **Take `code lines` as a warning, not as proof.** Far fewer or far more
+   lines than `base` are a warning. About half was still fine here.
+3. **Change `--steps` and train again.** Use fewer steps when the tuned
+   model dodges your rules.
+
+The default of 8 steps gave about a tenth to a sixth fewer findings, with
+sound answers. The two longer runs passed through checkpoints with a third or
+more fewer findings, 33% at step 16 and 42% at step 10 on 90 answers, and
+tipped into dodging within a few steps. adhere records the adapter of the
+last step only, so a longer run keeps what it ended with, not its best
+checkpoint. These are three runs of one project: yours can differ.
 
 ## Cost
 
 - **A Baseten workspace budget does not stop training.** `--max-usd` is the
   limit. With the defaults, a training run and a comparison spend at most 7 US
-  dollars at Baseten together: 5 and 2. A default training run measured about
-  $1: see [The defaults](#the-defaults).
+  dollars at Baseten together: 5 and 2. A default training run measured $0.81
+  and its comparison $0.13.
 - **The limit uses adhere's own count.** It counts tokens at your workspace's
   prices, and where Baseten's billing is unclear it assumes the dearer case.
   Your Baseten invoice is what you pay.
 - **The rule judge's cost is not metered.** Every answer is a request to the
   judge, never answered from the [cache](/adhere/cache/), and `--max-usd` does
-  not cover it. With the defaults, 14 training steps score 896 answers, and a
+  not cover it. With the defaults, 8 training steps score 512 answers, and a
   comparison scores 180.
 
 ## Known limits
@@ -405,7 +549,7 @@ project's point differs.
 - **The reward counts findings, not usefulness.** Nothing checks that an
   answer does what the prompt asked. Shorter code has fewer findings, so a
   model can score better by writing less. That is why the table shows
-  `code lines`. For a measured case, see
+  `code lines`. For two measured cases, see
   [When more training hurts](#when-more-training-hurts).
 - **Answers are one-shot.** The model sees the prompt alone. It cannot read
   your repository or run tools, so a prompt such as "fix the failing test"
@@ -432,6 +576,8 @@ project's point differs.
   cannot deactivate it later. Check the Loops page of your Baseten dashboard
   for a run named `adhere`. An idle serverless run incurs no token charges,
   by [Baseten's SDK overview](https://docs.baseten.co/reference/sdk/loops/overview).
+- **Only the last step's adapter is kept.** adhere records the adapter of the
+  last step only, and has no command for using an earlier checkpoint.
 - **Too few prompts are held out to prove much.** With 30 prompts, a small
   difference between the rows can be chance.
 

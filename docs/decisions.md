@@ -627,7 +627,7 @@ the next command deactivates what a killed or interrupted one left. The price
 is that each call may wait for capacity, and that
 the adapter can be run only until Baseten expires its checkpoint.
 
-## Training defaults: 14 steps of 64 answers at a learning rate of 0.0002
+## Training defaults: 8 steps of 64 answers at a learning rate of 0.0002
 
 The first defaults of `adhere loops train` were 10 steps, 4 prompts a step, 8
 answers a prompt, and a learning rate of 0.00002. They copied Baseten's
@@ -642,27 +642,52 @@ group whose answers all got the same reward trains nothing. Of 24 groups of 8
 answers, 14 were usable, or 58%. The untuned default model averaged about 2.1
 findings an answer on that project's prompts, and every answer contained code.
 
-The defaults are now 14 steps, 8 prompts a step and a learning rate of 0.0002.
+The defaults are now 8 steps, 8 prompts a step and a learning rate of 0.0002.
 Group size, answer length, rank, held-out prompts and the spend limit of 5 US
-dollars stay as they were. Against the first defaults, that is 14 times the
-learning rate times steps, and 2.8 times the answers: 896 against 320.
+dollars stay as they were. Against the first defaults, that is 8 times the
+learning rate times steps, and 1.6 times the answers: 512 against 320.
 
-The step count was 40 at first, and the first full run, on the same day, showed that this
-over-trains. The project had 88 prompts, 58 trained on and 30 held out, and
-five code rules. Training ended by itself after 25 of the 40 steps, in 62
-minutes and for a metered $1.51, when three steps in a row gave every answer
-of a group the same reward. On the held-out prompts the tuned model had 2
-findings against the untuned model's 205, but 565 lines of code against 2,198,
-and 22 of its 90 answers did not parse as TypeScript. The reward counts
-findings and nothing else, so less code and code that does not parse score as
-well as code that follows the rules. Checkpoints of the same run place the
-turn: at step 12 the tuned model had 16% fewer findings and all 30 answers
-parsed; at step 16, 39% fewer, 29 of 30 parsed, and the answers read by hand
-were complete and correct; at step 20, 95% fewer, 25 of 30 parsed, and the
-answers were short fragments. 14 steps lies in the part of that run that was
-still healthy.
+The step count was 40 at first, then 14. Two full runs on one project, on 21
+and 22 December 2026, showed that both over-train. The project had 88 prompts,
+58 trained on and the same 30 held out, and five code rules. The reward counts
+findings and nothing else, so more training ends in a model that dodges the
+rules: less code, code that does not parse, or code that leaves out what the
+prompt asked for scores as well as code that follows them.
 
-The price is that 14 is one project's number. Another project can over-train
-sooner or need more steps, and the docs tell the reader to read the tuned
-answers and to compare the lines of code. A default run measured about 35
-minutes and about $1, and the rule judge reads 896 answers.
+The first run, asked for 40 steps, ended by itself after 25, when three steps
+in a row gave every answer of a group the same reward. On the held-out prompts
+the tuned model had 2 findings against the untuned model's 205, but 565 lines
+of code against 2,198, and 22 of its 90 answers did not parse as TypeScript.
+The second run did all of its 14 steps. Its model had 8 findings against 213,
+but 7,569 lines of code against 2,364: long filler, of which 14 of 90 answers
+parsed.
+
+Checkpoints of both runs, each sampled on the 30 held-out prompts, place the
+turn. Each run had a checkpoint with over a third fewer findings and answers
+that still held up: step 16 in the first, with 39% fewer and 29 of 30 answers
+parsing, and step 10 in the second, with 37% fewer and all 30 parsing. A few
+steps later each model
+dodged: at step 20 of the first run 25 of 30 answers parsed, and at step 14 of
+the second 14 of 90. The step where it turns differed between the runs, so no
+fixed number of steps stops just before it. At step 8 both were sound, with 9%
+and 10% fewer findings. So 8 is the default: the gain that was safe in both
+runs.
+
+The price is a small gain by default, where more steps gave more in both runs
+until the model tipped over. It is also two runs of one project: another can
+turn sooner or later. The docs tell the reader to read the tuned answers, and
+to take far fewer or far more lines of code than the untuned model as a
+warning. A step measured about 2.5 minutes in both runs, and $0.06 and $0.09.
+The rule judge reads 512 answers in a default run.
+
+A run with the 8-step default, on 22 December 2026 in the same project, took
+20 minutes and a metered $0.81. In two comparisons on the held-out prompts the
+tuned model had 16% and 10% fewer findings than the untuned one, 364 against
+420 over both. Its answers were sound: 89 of 90 parsed as TypeScript, as many
+as the untuned model's, all 90 exported the function the prompt asked for, and
+they were not shorter.
+
+Measured again at 90 answers a model, the longer runs' best sound checkpoints
+had 33% and 42% fewer findings, against 10% to 16% for the 8-step default. The
+default gives that up because adhere records the adapter of the last step
+only, and no fixed step count stops just before the model turns to dodging.
