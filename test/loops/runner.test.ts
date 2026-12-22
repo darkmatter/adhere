@@ -164,6 +164,20 @@ describe("runLoops", () => {
     expect((await calls()).at(-1)).toEqual(deactivatedRun);
   });
 
+  it("reports the adapter without an expiry when the expiry cannot be read", async () => {
+    const { code, events, stderr } = await run(trainJob, {
+      BASETEN_LOOPS_STAND_IN_FAIL: "get_checkpoint",
+    });
+    expect(names(events)).toEqual(["run", "step", "step", "result", "stopped"]);
+    expect(events[3]).toMatchObject({
+      adapter: "bt://loops:fake-run/sampler_weights/step-2",
+      steps: 2,
+      expiresAt: null,
+    });
+    expect(code).toBe(0);
+    expect(stderr).toMatch(/expiry could not be read.*stand-in failure in get_checkpoint/);
+  });
+
   it("keeps the step the spend limit allowed and stops at the one it refuses", async () => {
     const job = { ...trainJob, prompts: trainJob.prompts.slice(0, 1) };
     // One step first, to read what the limit is made of: the prices and the prompt's tokens.

@@ -355,7 +355,13 @@ def train(job, service, meter):
     if adapter is None:
         # The SDK pins a checkpoint only once the trainer has published an update.
         raise Refused("Baseten saved no adapter: the trainer reports that it applied no update.")
-    expires = service.get_checkpoint(adapter).expires_at
+    try:
+        expires = service.get_checkpoint(adapter).expires_at
+    except Exception as problem:
+        # Only the expiry is read here: the adapter is saved, so it is reported without one.
+        reason = " ".join(f"{type(problem).__name__}: {problem}".split())
+        note(f"the adapter's expiry could not be read, so none is recorded. {reason}")
+        expires = None
     return {
         "adapter": adapter,
         "steps": done,
