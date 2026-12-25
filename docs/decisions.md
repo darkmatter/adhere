@@ -683,7 +683,6 @@ until the model tipped over. It is also two runs of one project: another can
 turn sooner or later. The docs tell the reader to read the tuned answers, and
 to take far fewer or far more lines of code than the untuned model as a
 warning. A step measured about 2.5 minutes in both runs, and $0.06 and $0.09.
-The rule judge reads 512 answers in a default run.
 
 A run with the 8-step default, on 22 December 2026 in the same project, took
 20 minutes and a metered $0.81. In two comparisons on the held-out prompts the
