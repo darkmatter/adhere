@@ -240,19 +240,20 @@ describe("runLoops", () => {
     });
     const script = join(directory, "data", "adhere", "loops", "adhere_loops.py");
     // The stand-in hangs for ever, so no ending of this test may leave it running, a timeout
-    // included. The fixture is interrupted, as a user would, so that it stops the script.
+    // included.
     onTestFinished(async () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      const exited = once(child, "exit");
-      child.kill("SIGINT");
-      // A real timer: the wait is for a real process, which no fake clock moves.
-      const lastResort = setTimeout(() => {
-        child.kill("SIGKILL");
-        // The script is in a process group of its own, so it outlives a killed fixture.
-        spawnSync("pkill", ["-KILL", "-f", script]);
-      }, 5_000);
-      await exited;
-      clearTimeout(lastResort);
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, "exit");
+        // As a user would, so that the fixture stops the script.
+        child.kill("SIGINT");
+        // A real timer: the wait is for a real process, which no fake clock moves.
+        const lastResort = setTimeout(() => child.kill("SIGKILL"), 5_000);
+        await exited;
+        clearTimeout(lastResort);
+      }
+      // The script is in a process group of its own, so it can outlive the fixture however
+      // the fixture ended. Nothing matches when the fixture stopped it.
+      spawnSync("pkill", ["-KILL", "-f", script]);
     });
     await expect.poll(methods, { timeout: 20_000 }).toContain("forward_backward");
     child.kill("SIGINT");
