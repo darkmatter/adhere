@@ -16,6 +16,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
+      - name: Put Python on PATH for the Loops tests
+        # The arc runner image has no Python. It has Nix, and nixpkgs' python3 is 3.11 or later.
+        run: |
+          for p in $(nix build --no-link --print-out-paths nixpkgs#python3); do
+            if [ -d "$p/bin" ]; then echo "$p/bin" >> "$GITHUB_PATH"; fi
+          done
       - run: bun install --frozen-lockfile
       - name: Verify the bundled oxlint rule catalog is current
         run: bun run oxlint:catalog:check

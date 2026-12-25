@@ -543,3 +543,155 @@ rule a distinct id to keep both findings visible. Personal judgments and
 linter tallies live in the user cache, partitioned by checkout, so a mixed
 run can still reuse and update the team's committed cache without adding
 personal results to it.
+
+## `adhere loops` runs the Loops SDK as one Python script, through uv
+
+Baseten Loops has a Python SDK and no TypeScript one. adhere is a single
+executable without a Python runtime. The executable embeds one script,
+`src/loops/adhere_loops.py`, writes it to the user's data directory before
+every launch, and runs it with `uv run --managed-python --script`. The
+script's header pins Python 3.13, the versions of the SDK and of `jinja2`,
+which the SDK's tokenizer needs for chat templates and does not install, and a
+date after which no newer package is taken. The script
+makes every Baseten call. It reads one job as JSON on stdin and writes one
+event per line on stdout, and it calls `adhere loops score` to score an answer.
+There is no Python project in the repository: no `pyproject.toml`, no lock
+file, no virtual environment to keep. The price is that uv, 0.6.8 or later
+for `--managed-python`, must be on `PATH` for `adhere loops`, which says so
+when it is missing, and that the feature
+works only where the SDK has a build and adhere can stop the script cleanly:
+macOS on Apple silicon and Linux with glibc. Windows is refused for now. A
+child process is ended by force there, so an interrupted script could not
+deactivate what it started at Baseten.
+
+With `--managed-python`, uv runs the script on a Python it downloads and
+manages itself, not on the `python` found on `PATH`. On a machine whose own
+Python cannot load the SDK's binary packages, as on NixOS, the run failed
+before it reached Baseten. uv's own pinned Python is the same interpreter on
+every machine and does not depend on the system's. The price is a download of
+a Python build on first use, once, even when the machine has a usable Python.
+That build is a generic Linux executable, so NixOS runs it only with nix-ld
+enabled. The flag does not cover an exported `UV_PYTHON`: on uv 0.13.10, uv
+ran that interpreter in spite of it, and a Python built by Nix could not load
+the SDK's binary wheels. So the docs tell such users to unset it for
+`adhere loops`.
+
+## A model's answer is scored as files in memory, without the cache
+
+Training rewards an answer by linting it, and an answer is not a file in the
+repository. `adhere loops score` gives each fenced code block to the audit as a
+file named `answer-<n>.<ext>` in the working directory, held only in memory,
+so the audit, the rules and the report's findings are the ones `adhere lint`
+uses. Comments that steer adhere, `adhere-ignore` and `@adhere`, are made inert
+first, so a model cannot learn to hide findings. The cache is replaced by one
+that answers nothing and keeps nothing: an answer is seen once, and thousands
+of throwaway entries would fill the project's cache. The price is that every
+answer is a paid request to the judge, and that a rule limited to a directory
+by `include.paths`, or kept in a nested directory, never matches an answer.
+
+## Prompts leave the machine only after a confirmation
+
+Prompts in the transcript history are what a user typed or pasted to an agent,
+and can hold secrets. Until `adhere loops`, they went nowhere but the rule
+judge. `adhere loops train` states how many prompts it will send and to whom,
+and asks first, with no as the default answer. That is Baseten, and with
+`--type transcript` the rule judge too, which reads each prompt as the context
+of its answer. Every check before the question
+is local, so declining sends nothing and costs nothing. Without a terminal to
+ask in, train refuses to start unless `--yes` is passed, where `adhere lint`
+sends without asking. adhere does not remove secrets from prompts, so the
+question says that prompts can hold them. The price is one more step before
+training, and that scripts must pass `--yes`.
+
+## The reward is the count of findings
+
+Training needs one number for each answer. adhere uses `1 / (1 + findings)`
+for an answer with code a rule judged, and 0 for an answer without, so more
+findings never score higher and writing no code is never the best answer.
+Errors and warnings count alike. Nothing rewards an answer for doing what the
+prompt asked: no test runs and no second model grades it, since either would
+be a second system to trust and pay for. The price is that the reward can be
+gamed by writing less code, which has fewer findings. So the comparison shows
+the lines of code and the answers with code beside the findings, and the docs
+tell the reader to check them.
+
+## The tuned model runs through a serverless sampler, not a deployment
+
+`adhere loops ask` and `adhere loops compare` need to run the adapter after
+training has ended. A dedicated deployment answers fast, but bills for its GPU
+while it is live and must be created and removed. adhere instead starts a
+serverless sampler for the saved checkpoint on each call and deactivates it
+when the call ends, one sampler at a time. A project's `active.json` lists the
+runs and samplers a command started until the script reports them inactive, so
+the next command deactivates what a killed or interrupted one left. The price
+is that each call may wait for capacity, and that
+the adapter can be run only until Baseten expires its checkpoint.
+
+## Training defaults: 8 steps of 64 answers at a learning rate of 0.0002
+
+`adhere loops train` runs 8 steps by default, each of 8 prompts with 8 answers
+a prompt, so 64 answers a step, at a learning rate of 0.0002. The rule judge
+reads 512 answers in a default run. Group size, answer length, rank, held-out
+prompts and the spend limit of 5 US dollars are the values set at the start:
+no trial changed them. Three other sets of values were tried before the first
+release, in the order below, and each was rejected.
+
+A trial on one project, on 21 December 2026, showed what a step has to work
+with. An answer is rewarded against the other answers to its prompt, so a
+group whose answers all got the same reward trains nothing. Of 24 groups of 8
+answers, 14 were usable, or 58%. The untuned default model averaged about 2.1
+findings an answer on that project's prompts, and every answer contained code.
+
+Tried first: 10 steps of 4 prompts at a learning rate of 0.00002. These values
+copied Baseten's quickstart, a toy with 16-token answers. Baseten's
+hand-written RL example (https://docs.baseten.co/examples/rl-sdk-loop.md)
+steps at 0.0001, which is also the SDK's default for `AdamParams`. So these
+values stepped at a fifth of that rate, for 10 steps of 32 answers, and were
+rejected as too little training. The chosen defaults are 8 times their
+learning rate times steps, and 1.6 times their answers: 512 against 320.
+
+Tried next, with 8 prompts a step and a learning rate of 0.0002: 40 steps,
+then 14 steps. Two full runs on one project, on 21 and 22 December 2026,
+showed that both over-train. The project had 88 prompts, 58 trained on and the
+same 30 held out, and five code rules. The reward counts findings and nothing
+else, so more training ends in a model that dodges the rules: less code, code
+that does not parse, or code that leaves out what the prompt asked for scores
+as well as code that follows them.
+
+The run asked for 40 steps ended by itself after 25, when three steps in a row
+gave every answer of a group the same reward. On the held-out prompts the
+tuned model had 2 findings against the untuned model's 205, but 565 lines of
+code against 2,198, and 22 of its 90 answers did not parse as TypeScript. The
+run of 14 steps did all of them. Its model had 8 findings against 213 in the
+first comparison, but 7,569 lines of code against 2,364: long filler. In a
+second comparison, with 20 findings against 204, only 14 of the 90 tuned
+answers parsed.
+
+Checkpoints of both runs, each sampled on the 30 held-out prompts, place the
+turn. A checkpoint is the adapter as one training step saved it. Each run had
+a checkpoint with over a third fewer findings and answers that still held up:
+step 16 in the 40-step run, with 39% fewer and 29 of 30 answers parsing, and
+step 10 in the 14-step run, with 37% fewer and all 30 parsing. A few steps
+later each model dodged: at step 20 of the 40-step run 25 of 30 answers
+parsed, and at step 14 of the 14-step run 14 of 90. The step where it turns
+differed between the runs, so no fixed number of steps stops just before it.
+At step 8 both were sound, with 9% and 10% fewer findings. So 8 is the
+default: the gain that was safe in both runs.
+
+The price is a small gain by default, where more steps gave more in both runs
+until the model tipped over. It is also two runs of one project: another can
+turn sooner or later. The docs tell the reader to read the tuned answers, and
+to take far fewer or far more lines of code than the untuned model as a
+warning. A step measured about 2.5 minutes in both runs, and $0.06 and $0.09.
+
+A run with the 8-step default, on 22 December 2026 in the same project, took
+20 minutes and a metered $0.81. In two comparisons on the held-out prompts the
+tuned model had 16% and 10% fewer findings than the untuned one, 364 against
+420 over both. Its answers were sound: 89 of 90 parsed as TypeScript, as many
+as the untuned model's, all 90 exported the function the prompt asked for, and
+they were not shorter.
+
+Measured again at 90 answers a model, the longer runs' best sound checkpoints
+had 33% and 42% fewer findings, against 10% to 16% for the 8-step default. The
+default gives that up because adhere records the adapter of the last step
+only, and no fixed step count stops just before the model turns to dodging.

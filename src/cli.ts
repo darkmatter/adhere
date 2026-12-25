@@ -66,6 +66,9 @@ import {
   rulePath,
 } from "#install.ts";
 import { renderInstructions } from "#instructions.ts";
+import { askAdapter, compareAdapters, type Totals } from "#loops/sample.ts";
+import { ScoreRequest, scoreAnswer, scoreLayer } from "#loops/score.ts";
+import { trainAdapter } from "#loops/train.ts";
 import { formatLinterCheck, tallyProjectRules } from "#mechanical.ts";
 import { type PresetName, presetNames } from "#presets.ts";
 import { SAVED_KEYS } from "#providers/provider.ts";
@@ -915,7 +918,7 @@ const readApiKey = Effect.fn("login.readApiKey")(function* (label: string) {
 
 /**
  * `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY,
- * OPENAI_API_KEY, or OPENROUTER_API_KEY. A terminal is asked which key, with
+ * OPENAI_API_KEY, OPENROUTER_API_KEY, or BASETEN_API_KEY. A terminal is asked which key, with
  * TypeSafe AI's first, so Enter picks it. Piped input can answer no
  * question, so the key it carries is TypeSafe AI's.
  */
@@ -937,7 +940,7 @@ export const loginCommand = Command.make("login", {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, or OpenAI's or OpenRouter's, for the openai and openrouter providers. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
+    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, OpenAI's or OpenRouter's, for the openai and openrouter providers, or Baseten's, for adhere loops. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -972,7 +975,7 @@ export const logoutCommand = Command.make("logout", {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY, when set, still applies.",
+    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or BASETEN_API_KEY, when set, still applies.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -1141,6 +1144,253 @@ export const postinstallCommand = Command.make("postinstall", {}, () =>
   ),
 );
 
+/** How `adhere loops train` and `adhere loops score` read an answer. */
+const answerType = Flag.Literals("type", RULE_TYPES).pipe(
+  Flag.withDefault("code"),
+  Flag.withDescription(
+    "How an answer is scored: code, the default, lints the code in its fenced blocks against the code rules; transcript judges the whole answer as one agent turn against the rules that say `type: transcript`, and sends the prompt to the rule judge with it.",
+  ),
+);
+
+/** A whole number of at least `least`, for the `adhere loops` flags that count something. */
+const countFlag = (name: string, fallback: number, description: string, least = 1) =>
+  Flag.Int(name).pipe(
+    Flag.filter(
+      (count) => count >= least,
+      (count) => `--${name} is a whole number, ${least} or more, not ${count}.`,
+    ),
+    Flag.withDefault(fallback),
+    Flag.withDescription(`${description} The default is ${fallback}.`),
+  );
+
+/** `--max-usd`, which the trainer checks against its own token meter before every call. */
+const maxUsdFlag = (fallback: number, description: string) =>
+  Flag.Finite("max-usd").pipe(
+    Flag.filter(
+      (amount) => amount > 0,
+      (amount) => `--max-usd is an amount in US dollars, more than 0, not ${amount}.`,
+    ),
+    Flag.withDefault(fallback),
+    Flag.withDescription(`${description} The default is ${fallback}.`),
+  );
+
+const DEFAULT_LOOPS_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214";
+// Why train steps 8 times over 8 prompts at this rate: "Training defaults" in docs/decisions.md.
+const DEFAULT_LEARNING_RATE = 0.0002;
+
+/**
+ * `adhere loops train`: tune an adapter on this project's prompts. Progress
+ * goes to stderr as the trainer reports it; the summary of what was saved
+ * goes to stdout. The flag names are `TrainOptions`' own.
+ */
+const loopsTrainCommand = Command.make(
+  "train",
+  {
+    presets: preset,
+    type: answerType,
+    model: Flag.String("model").pipe(
+      Flag.withDefault(DEFAULT_LOOPS_MODEL),
+      Flag.withDescription(
+        `The Baseten model to tune, one that Baseten Loops supports. The default is ${DEFAULT_LOOPS_MODEL}.`,
+      ),
+    ),
+    steps: countFlag("steps", 8, "How many training steps to run."),
+    batch: countFlag("batch", 8, "How many prompts a step samples answers for."),
+    groupSize: countFlag(
+      "group-size",
+      8,
+      "How many answers a step samples for each prompt. An answer is rewarded against the others to its prompt.",
+    ),
+    maxTokens: countFlag("max-tokens", 1024, "The most tokens one answer may have."),
+    maxSeqLen: countFlag(
+      "max-seq-len",
+      8192,
+      "The most tokens a prompt and its answer may have together in training.",
+    ),
+    learningRate: Flag.Finite("learning-rate").pipe(
+      Flag.filter(
+        (rate) => rate > 0,
+        (rate) => `--learning-rate is a number more than 0, not ${rate}.`,
+      ),
+      Flag.withDefault(DEFAULT_LEARNING_RATE),
+      Flag.withDescription(
+        `The optimizer's learning rate. The default is ${DEFAULT_LEARNING_RATE}.`,
+      ),
+    ),
+    rank: countFlag("rank", 8, "The rank of the LoRA adapter that is trained."),
+    heldOut: countFlag(
+      "held-out",
+      30,
+      "How many prompts to keep out of training, for adhere loops compare.",
+      0,
+    ),
+    maxUsd: maxUsdFlag(
+      5,
+      "Stop training before a call that could take the spend past this many US dollars, by adhere's count of tokens at your Baseten workspace's prices. An adapter trained for at least one step is still saved.",
+    ),
+    yes: Flag.Boolean("yes").pipe(
+      Flag.withAlias("y"),
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Send the prompts without asking first. Without a terminal to ask in, train refuses to start unless this is passed.",
+      ),
+    ),
+  },
+  (input) =>
+    Effect.gen(function* () {
+      const { adapter, file, trained, heldOut, limited } = yield* trainAdapter(input);
+      // One write, as lint's report is.
+      yield* Console.log(
+        [
+          `Adapter: ${adapter.adapter}`,
+          `Recorded in: ${file}`,
+          `Prompts: ${trained} trained on, ${heldOut} held out`,
+          `Steps: ${adapter.steps} of ${input.steps}`,
+          `Metered spend: $${adapter.spentUsd.toFixed(2)}`,
+          ...(limited ? [`The spend limit, --max-usd ${input.maxUsd}, ended training early.`] : []),
+        ].join("\n"),
+      );
+    }),
+).pipe(
+  Command.withDescription(
+    "Tune a LoRA adapter of a Baseten-hosted model on the prompts in this project's transcript history, with Baseten Loops, so the model's answers break fewer of your rules. The prompts and the answers the model samples to them are sent to Baseten, and the answers are sent to the rule judge that lint uses. With --type transcript, the prompts are sent to the rule judge too. Prompts can hold secrets you pasted, so train asks before sending anything unless --yes is passed. Each answer is linted against the config's rules and presets, and fewer findings is a higher reward. Needs a Baseten API key from adhere login or BASETEN_API_KEY, the judge's key, uv on PATH, and prompts from adhere hooks install or adhere transcripts import. Prints progress on stderr, then the adapter, the file it is recorded in for ask and compare, the prompt counts, the steps done and the metered spend. Exits 0 when an adapter was saved.",
+  ),
+  Command.provide((input) => Layer.merge(scoreLayer(input.presets), CredentialsLive)),
+);
+
+/** `adhere loops ask [prompt]`: one answer from the tuned adapter, and nothing else on stdout. */
+const loopsAskCommand = Command.make(
+  "ask",
+  {
+    prompt: Argument.String("prompt").pipe(
+      Argument.optional,
+      Argument.withDescription("What to ask the tuned model. Read from stdin when left out."),
+    ),
+  },
+  ({ prompt }) =>
+    Effect.gen(function* () {
+      const stdio = yield* Stdio.Stdio;
+      if (Option.isNone(prompt) && (yield* stdio.stdinIsTerminal)) {
+        return yield* CliError.UserError.make({
+          cause:
+            'adhere loops ask takes the prompt as an argument or on stdin: as in `adhere loops ask "Write a retry helper"`, or pipe it in.',
+        });
+      }
+      const asked = (
+        Option.isSome(prompt)
+          ? prompt.value
+          : yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString)
+      ).trim();
+      if (asked.length === 0) {
+        return yield* CliError.UserError.make({ cause: "The prompt is empty." });
+      }
+      yield* Console.log(yield* askAdapter(asked));
+    }),
+).pipe(
+  Command.withDescription(
+    "Ask the adapter that adhere loops train saved for this project one prompt, given as the argument or on stdin, and print its answer alone on stdout. The prompt is sent to Baseten. Needs the Baseten API key and uv on PATH.",
+  ),
+  Command.provide(CredentialsLive),
+);
+
+/** The columns of `adhere loops compare`'s table: each title, and the total under it. */
+const COMPARE_COLUMNS = [
+  ["answers", "answers"],
+  ["unscored", "unscored"],
+  ["findings", "findings"],
+  ["with code", "withCode"],
+  ["code lines", "codeLines"],
+] as const satisfies ReadonlyArray<readonly [string, keyof Totals]>;
+
+const compareRow = (
+  model: string,
+  cell: (column: (typeof COMPARE_COLUMNS)[number]) => string,
+): string =>
+  [
+    model.padEnd("model".length),
+    ...COMPARE_COLUMNS.map((column) => cell(column).padStart(column[0].length)),
+  ].join("  ");
+
+/** `adhere loops compare`: the untuned model against the tuned adapter, on the held-out prompts. */
+const loopsCompareCommand = Command.make(
+  "compare",
+  {
+    samples: countFlag("samples", 3, "How many answers each model gives to each held-out prompt."),
+    maxUsd: maxUsdFlag(
+      2,
+      "Refuse the comparison, before any answer, when it could cost more than this many US dollars, by adhere's count of tokens at your Baseten workspace's prices.",
+    ),
+    json: Flag.Boolean("json").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Print the whole comparison as JSON, with every answer and its score, instead of the table.",
+      ),
+    ),
+  },
+  ({ json, ...options }) =>
+    Effect.gen(function* () {
+      const comparison = yield* compareAdapters(options);
+      // A row for each model, then what a reader checks first.
+      yield* Console.log(
+        json
+          ? JSON.stringify(comparison, undefined, 2)
+          : [
+              compareRow("model", ([title]) => title),
+              compareRow("base", ([, total]) => `${comparison.base[total]}`),
+              compareRow("tuned", ([, total]) => `${comparison.tuned[total]}`),
+              `every tuned answer contains code: ${comparison.tunedAllCode ? "yes" : "no"}`,
+              `metered spend: $${comparison.spentUsd.toFixed(2)}`,
+            ].join("\n"),
+      );
+    }),
+).pipe(
+  Command.withDescription(
+    "Compare the model before tuning with the adapter that adhere loops train saved, on the prompts train held out. Both answer every held-out prompt, each answer is scored the way training scored it, and a table shows per model the answers, the answers the judge could not score, the findings in total, the answers with code and the lines of code, then whether every tuned answer contains code and the metered spend. The held-out prompts and the answers are sent to Baseten, and the answers to the rule judge. When the adapter was trained with --type transcript, the held-out prompts are sent to the rule judge too. Exits 0 when the comparison completed.",
+  ),
+  Command.provide(CredentialsLive),
+);
+
+const ScoreRequestJson = Schema.fromJsonString(ScoreRequest);
+
+/**
+ * `adhere loops score`: one answer's findings and reward, as one line of JSON.
+ * The trainer runs it for every answer it samples.
+ */
+const loopsScoreCommand = Command.make("score", { presets: preset, type: answerType }, ({ type }) =>
+  Effect.gen(function* () {
+    const stdio = yield* Stdio.Stdio;
+    const usage =
+      'adhere loops score reads one JSON object on stdin, as in `echo \'{"prompt": "...", "answer": "..."}\' | adhere loops score`';
+    if (yield* stdio.stdinIsTerminal) {
+      return yield* CliError.UserError.make({ cause: `${usage}.` });
+    }
+    const text = yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString);
+    const request = yield* Schema.decodeUnknownEffect(ScoreRequestJson)(text).pipe(
+      Effect.mapError((problem) =>
+        CliError.UserError.make({ cause: `${usage}: ${problem.message}` }),
+      ),
+    );
+    yield* Console.log(JSON.stringify(yield* scoreAnswer({ ...request, type })));
+  }),
+).pipe(
+  Command.withDescription(
+    "Score one model answer the way adhere loops train rewards it. Reads a JSON object with the prompt and the answer on stdin, lints the code in the answer's fenced blocks against the config's rules and presets, or with --type transcript judges the whole answer, and prints one line of JSON: findings, blocks, judged, codeLines, reward and rules. The code in the answer is sent to the rule judge. With --type transcript, the whole answer and the prompt are sent to it. The reward is 1 / (1 + findings) for an answer with code and 0 for one without. The trainer runs this for every answer; you only need it to see what an answer would score. Exits 1 when the answer could not be scored, which is not a score of 0.",
+  ),
+  Command.provide((input) => scoreLayer(input.presets)),
+);
+
+export const loopsCommand = Command.make("loops").pipe(
+  Command.withDescription(
+    "Tune a Baseten-hosted model on this project's prompts with Baseten Loops, rewarding answers that break fewer of your rules.",
+  ),
+  Command.withSubcommands([
+    loopsTrainCommand,
+    loopsAskCommand,
+    loopsCompareCommand,
+    loopsScoreCommand,
+  ]),
+);
+
 /** The whole CLI. Bare `adhere` prints its help. */
 export const cli = Command.make("adhere").pipe(
   Command.withDescription("Lint a repository against the rules in .adhere/rules/, judged by Jev."),
@@ -1177,5 +1427,6 @@ export const cli = Command.make("adhere").pipe(
     skillCommand,
     rulesCommand,
     transcriptsCommand,
+    loopsCommand,
   ]),
 );
