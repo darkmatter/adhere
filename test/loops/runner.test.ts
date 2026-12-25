@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { Prices } from "#loops/protocol.ts";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, onTestFinished } from "vite-plus/test";
 
 const loops = join(process.cwd(), "test", "loops");
 const fixture = join(loops, "run.ts");
@@ -238,26 +238,29 @@ describe("runLoops", () => {
     const { child, done } = await start(trainJob, {
       BASETEN_LOOPS_STAND_IN_HANG: "forward_backward",
     });
-    try {
-      await expect.poll(methods, { timeout: 20_000 }).toContain("forward_backward");
+    const script = join(directory, "data", "adhere", "loops", "adhere_loops.py");
+    // The stand-in hangs for ever, so no ending of this test may leave it running, a timeout
+    // included. The fixture is interrupted, as a user would, so that it stops the script.
+    onTestFinished(async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = once(child, "exit");
       child.kill("SIGINT");
-      const { events } = await done;
-      expect(names(events)).not.toContain("result");
-      const made = await calls();
-      expect(made.map((call) => call.method)).not.toContain("optim_step");
-      expect(made.at(-1)).toEqual(deactivatedRun);
-    } finally {
-      // The stand-in hangs for ever, so a failed assertion must not leave it running. The
-      // script is in a process group of its own: killing the fixture alone would orphan it,
-      // so the fixture is interrupted, as a user would, and killed only when that fails.
-      if (child.exitCode === null && child.signalCode === null) {
-        const exited = once(child, "exit");
-        child.kill("SIGINT");
-        const lastResort = setTimeout(() => child.kill("SIGKILL"), 5_000);
-        await exited;
-        clearTimeout(lastResort);
-      }
-    }
+      // A real timer: the wait is for a real process, which no fake clock moves.
+      const lastResort = setTimeout(() => {
+        child.kill("SIGKILL");
+        // The script is in a process group of its own, so it outlives a killed fixture.
+        spawnSync("pkill", ["-KILL", "-f", script]);
+      }, 5_000);
+      await exited;
+      clearTimeout(lastResort);
+    });
+    await expect.poll(methods, { timeout: 20_000 }).toContain("forward_backward");
+    child.kill("SIGINT");
+    const { events } = await done;
+    expect(names(events)).not.toContain("result");
+    const made = await calls();
+    expect(made.map((call) => call.method)).not.toContain("optim_step");
+    expect(made.at(-1)).toEqual(deactivatedRun);
   }, 30_000);
 
   it("names uv when uv is not on PATH", async () => {
