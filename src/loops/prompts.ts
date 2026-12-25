@@ -1,12 +1,10 @@
 import { sha256 } from "#services/AuditCache.ts";
 import { listTranscriptHistory } from "#workflows/transcript-runs.ts";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 /** One prompt a user sent a coding agent. `id` is 12 hex characters of the trimmed text's hash. */
-export interface Prompt {
-  readonly id: string;
-  readonly text: string;
-}
+export const Prompt = Schema.Struct({ id: Schema.String, text: Schema.String });
+export interface Prompt extends Schema.Schema.Type<typeof Prompt> {}
 
 /** Shorter prompts, such as "yes" or "continue", ask for no code a rule could judge. */
 export const MIN_PROMPT_LENGTH = 40;

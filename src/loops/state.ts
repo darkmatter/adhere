@@ -1,6 +1,6 @@
 import { RULE_TYPES } from "#config.ts";
-import { type Prompt } from "#loops/prompts.ts";
-import { type Job } from "#loops/protocol.ts";
+import { Prompt } from "#loops/prompts.ts";
+import { type Cleanup, type Job } from "#loops/protocol.ts";
 import { LoopsUnavailable, runLoops } from "#loops/runner.ts";
 import { presetNames } from "#presets.ts";
 import {
@@ -49,7 +49,7 @@ export const Adapter = Schema.Struct({
 export interface Adapter extends Schema.Schema.Type<typeof Adapter> {}
 
 const AdapterJson = Schema.fromJsonString(Adapter);
-const PromptJson = Schema.fromJsonString(Schema.Struct({ id: Schema.String, text: Schema.String }));
+const PromptJson = Schema.fromJsonString(Prompt);
 const ActiveJson = Schema.fromJsonString(
   Schema.Struct({
     pid: Schema.Int,
@@ -131,12 +131,6 @@ export const saveAdapter = Effect.fn("loops.saveAdapter")(function* (
   yield* write(file, `${yield* Schema.encodeEffect(AdapterJson)(adapter).pipe(Effect.orDie)}\n`);
   return file;
 });
-
-/** Runs and samplers a job must deactivate before it starts its own. */
-export interface Cleanup {
-  readonly runs: ReadonlyArray<string>;
-  readonly samplers: ReadonlyArray<string>;
-}
 
 /** Whether a process with this id runs for this user. */
 const alive = (pid: number): boolean => {

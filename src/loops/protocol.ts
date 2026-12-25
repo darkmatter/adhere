@@ -1,14 +1,13 @@
+import { Prompt } from "#loops/prompts.ts";
 import { Score } from "#loops/score.ts";
 import { Schema } from "effect";
 
-/** A captured prompt, under the id the held-out file and the events know it by. */
-const Prompt = Schema.Struct({ id: Schema.String, text: Schema.String });
-
 /** Runs and samplers an earlier, killed process left active. The script deactivates them first. */
-const Cleanup = Schema.Struct({
+export const Cleanup = Schema.Struct({
   runs: Schema.Array(Schema.String),
   samplers: Schema.Array(Schema.String),
 });
+export interface Cleanup extends Schema.Schema.Type<typeof Cleanup> {}
 
 /** The workspace's serverless prices for the model, in USD per million tokens. */
 export const Prices = Schema.Struct({
