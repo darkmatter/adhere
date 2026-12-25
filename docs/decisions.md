@@ -629,12 +629,12 @@ the adapter can be run only until Baseten expires its checkpoint.
 
 ## Training defaults: 8 steps of 64 answers at a learning rate of 0.0002
 
-The first defaults of `adhere loops train` were 10 steps, 4 prompts a step, 8
-answers a prompt, and a learning rate of 0.00002. They copied Baseten's
-quickstart, a toy with 16-token answers. Baseten's hand-written RL example
-(https://docs.baseten.co/examples/rl-sdk-loop.md) steps at 0.0001, which is
-also the SDK's default for `AdamParams`. So the first defaults stepped at a
-fifth of that rate, for 10 steps of 32 answers.
+`adhere loops train` runs 8 steps by default, each of 8 prompts with 8 answers
+a prompt, so 64 answers a step, at a learning rate of 0.0002. The rule judge
+reads 512 answers in a default run. Group size, answer length, rank, held-out
+prompts and the spend limit of 5 US dollars are the values set at the start:
+no trial changed them. Three other sets of values were tried before the first
+release, in the order below, and each was rejected.
 
 A trial on one project, on 21 December 2026, showed what a step has to work
 with. An answer is rewarded against the other answers to its prompt, so a
@@ -642,37 +642,41 @@ group whose answers all got the same reward trains nothing. Of 24 groups of 8
 answers, 14 were usable, or 58%. The untuned default model averaged about 2.1
 findings an answer on that project's prompts, and every answer contained code.
 
-The defaults are now 8 steps, 8 prompts a step and a learning rate of 0.0002.
-Group size, answer length, rank, held-out prompts and the spend limit of 5 US
-dollars stay as they were. Against the first defaults, that is 8 times the
-learning rate times steps, and 1.6 times the answers: 512 against 320.
+Tried first: 10 steps of 4 prompts at a learning rate of 0.00002. These values
+copied Baseten's quickstart, a toy with 16-token answers. Baseten's
+hand-written RL example (https://docs.baseten.co/examples/rl-sdk-loop.md)
+steps at 0.0001, which is also the SDK's default for `AdamParams`. So these
+values stepped at a fifth of that rate, for 10 steps of 32 answers, and were
+rejected as too little training. The chosen defaults are 8 times their
+learning rate times steps, and 1.6 times their answers: 512 against 320.
 
-The step count was 40 at first, then 14. Two full runs on one project, on 21
-and 22 December 2026, showed that both over-train. The project had 88 prompts,
-58 trained on and the same 30 held out, and five code rules. The reward counts
-findings and nothing else, so more training ends in a model that dodges the
-rules: less code, code that does not parse, or code that leaves out what the
-prompt asked for scores as well as code that follows them.
+Tried next, with 8 prompts a step and a learning rate of 0.0002: 40 steps,
+then 14 steps. Two full runs on one project, on 21 and 22 December 2026,
+showed that both over-train. The project had 88 prompts, 58 trained on and the
+same 30 held out, and five code rules. The reward counts findings and nothing
+else, so more training ends in a model that dodges the rules: less code, code
+that does not parse, or code that leaves out what the prompt asked for scores
+as well as code that follows them.
 
-The first run, asked for 40 steps, ended by itself after 25, when three steps
-in a row gave every answer of a group the same reward. On the held-out prompts
-the tuned model had 2 findings against the untuned model's 205, but 565 lines
-of code against 2,198, and 22 of its 90 answers did not parse as TypeScript.
-The second run did all of its 14 steps. Its model had 8 findings against 213
-in the first comparison, but 7,569 lines of code against 2,364: long filler.
-In a second comparison, with 20 findings against 204, only 14 of the 90 tuned
+The run asked for 40 steps ended by itself after 25, when three steps in a row
+gave every answer of a group the same reward. On the held-out prompts the
+tuned model had 2 findings against the untuned model's 205, but 565 lines of
+code against 2,198, and 22 of its 90 answers did not parse as TypeScript. The
+run of 14 steps did all of them. Its model had 8 findings against 213 in the
+first comparison, but 7,569 lines of code against 2,364: long filler. In a
+second comparison, with 20 findings against 204, only 14 of the 90 tuned
 answers parsed.
 
 Checkpoints of both runs, each sampled on the 30 held-out prompts, place the
-turn. Each run had a checkpoint with over a third fewer findings and answers
-that still held up: step 16 in the first, with 39% fewer and 29 of 30 answers
-parsing, and step 10 in the second, with 37% fewer and all 30 parsing. A few
-steps later each model
-dodged: at step 20 of the first run 25 of 30 answers parsed, and at step 14 of
-the second 14 of 90. The step where it turns differed between the runs, so no
-fixed number of steps stops just before it. At step 8 both were sound, with 9%
-and 10% fewer findings. So 8 is the default: the gain that was safe in both
-runs.
+turn. A checkpoint is the adapter as one training step saved it. Each run had
+a checkpoint with over a third fewer findings and answers that still held up:
+step 16 in the 40-step run, with 39% fewer and 29 of 30 answers parsing, and
+step 10 in the 14-step run, with 37% fewer and all 30 parsing. A few steps
+later each model dodged: at step 20 of the 40-step run 25 of 30 answers
+parsed, and at step 14 of the 14-step run 14 of 90. The step where it turns
+differed between the runs, so no fixed number of steps stops just before it.
+At step 8 both were sound, with 9% and 10% fewer findings. So 8 is the
+default: the gain that was safe in both runs.
 
 The price is a small gain by default, where more steps gave more in both runs
 until the model tipped over. It is also two runs of one project: another can

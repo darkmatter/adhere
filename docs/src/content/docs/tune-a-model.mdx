@@ -78,8 +78,8 @@ asks before it sends anything. Answer no, and nothing is sent.
 `adhere loops` is in adhere releases after 0.27.0. To install or update
 adhere, see [Install](/adhere/install/). To check your build, run
 `adhere loops --help`: a build that has the feature lists the `train`, `ask`,
-`compare` and `score` subcommands. An older build prints adhere's general
-help instead.
+`compare` and `score` subcommands. `score` scores one answer the way training
+rewards it. An older build prints adhere's general help instead.
 
 You need:
 
@@ -310,13 +310,15 @@ The answer is the only thing on stdout, so you can pipe it or save it. The
 prompt is sent to Baseten. The answer is not linted.
 
 The model answers in the language the prompt implies. "Write a retry helper"
-names no language, and in our test the tuned model answered with a complete
-retry helper in Python. Name the file or the language to get code your rules
-apply to: a prompt that named a TypeScript file got a complete TypeScript
-function, whose error message carried the prefix the project's rule asks for.
+names no language, and the model of the default 8-step run, asked on 22
+December 2026, answered with a complete retry helper in Python. Name the file
+or the language to get code your rules apply to: a prompt that named a
+TypeScript file got a complete TypeScript function, whose error message
+carried the prefix the project's rule asks for.
 
-No model stays deployed between calls. Each call starts a serverless sampler
-for the adapter and stops it afterwards, so an answer can take a while.
+No model stays deployed between calls. Each call starts a serverless sampler,
+a run of the model with your adapter at Baseten that is active only for the
+call, and deactivates it afterwards. So an answer can take a while.
 
 ## Compare with the untuned model
 
@@ -409,7 +411,8 @@ the default model. The project had 88 prompts: 58 were trained on
 and the same 30 held out. It had five code rules: arrow exports, no `let`, no
 loops, no `else`, and error messages with a prefix.
 
-In the tables, each checkpoint answered the 30 held-out prompts once, beside
+A checkpoint is the adapter as one training step saved it at Baseten. In the
+tables, each checkpoint answered the 30 held-out prompts once, beside
 the untuned model sampled at the same time. In the last row of each table,
 and in the rows marked "3 answers a prompt", each model gave 3 answers to each
 prompt, so 90 answers. adhere has no command for using an earlier checkpoint:
