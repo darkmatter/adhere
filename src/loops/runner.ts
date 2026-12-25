@@ -9,8 +9,17 @@ import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import script from "./adhere_loops.py" with { type: "text" };
 
 /**
- * The platform is Windows, uv is missing, the script could not be started,
- * or it ended without finishing its job.
+ * An `adhere loops` command cannot do what was asked. The message says why
+ * and, where there is one, what to do. Every cause is one of three kinds:
+ *
+ * - This machine cannot run the script: it is Windows, uv is missing, or the
+ *   script cannot be written or run.
+ * - The command cannot begin here: the project has too few prompts or no
+ *   trained adapter, there is no terminal to confirm in, a record adhere
+ *   keeps cannot be read, or a process recorded by an earlier `adhere loops`
+ *   command is still running.
+ * - The job did not finish: the script reported an error, was interrupted,
+ *   printed a line that is not an event, or ended without its result.
  */
 export class LoopsUnavailable extends Schema.TaggedError<LoopsUnavailable>()("LoopsUnavailable", {
   message: Schema.String,

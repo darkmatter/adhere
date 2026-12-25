@@ -57,6 +57,13 @@ from baseten.loops import (  # noqa: E402
 # Seconds to wait for one sample, forward-backward pass or optimizer step.
 TIMEOUT = 600.0
 
+# Steps in a row that may train nothing, because every group scored its answers alike, before
+# training ends. One such step can be chance, and the next one samples anew, so a single one
+# must not end a run. Each still pays for its sampling, so a run whose answers the rules no
+# longer tell apart must end soon. Three is the balance chosen between the two; it was not
+# measured. The two messages that report this limit spell the number out.
+IDLE_LIMIT = 3
+
 
 class Refused(Exception):
     """A failure this script declares; its message is the whole `error` event."""
@@ -286,7 +293,7 @@ def steps(job, service, meter):
             raise Refused("No answer of a step could be scored. The reasons are above.")
         if not datums:
             idle += 1
-            if idle == 3:
+            if idle == IDLE_LIMIT:
                 if done == 0:
                     raise Refused(
                         "Three steps in a row gave every answer of a group the same reward, so "
