@@ -42,7 +42,7 @@ const awaitNewAccount = (api, baseline, closed) =>
   {
     tab: "Errors",
     rule: "effect/errors/errors-told-apart-by-tag",
-    score: "0.89",
+    score: "0.88",
     title: "An error is told apart by its tag, not its text.",
     note: "Rewording a message can no longer break the check.",
     found: { range: "2-3" },
@@ -73,7 +73,7 @@ const binding = yield* flagsBinding.pipe(
   {
     tab: "Services",
     rule: "effect/services/operations-belong-to-services",
-    score: "0.89",
+    score: "0.88",
     title: "Loose functions become a service.",
     note: "Callers ask for RepositoryNotes, and no longer know what it is stored in.",
     found: { range: "3,10-11" },
@@ -117,7 +117,7 @@ export class RepositoryNotes extends Context.Service<
   {
     tab: "Tests",
     rule: "effect/testing/tests-swap-layers",
-    score: "0.88",
+    score: "0.94",
     title: "A test swaps a layer instead of patching a module.",
     note: "The test replaces a service that TypeScript checks, not a file path.",
     found: { range: "2-7" },
