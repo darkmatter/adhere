@@ -184,8 +184,8 @@ const gitHubCli = Layer.succeed(GitHubCli, {
     inset: -4rem calc(50% - 50vw);
     z-index: -1;
     opacity: 0.2;
-    background: radial-gradient(circle, #fff 1px, transparent 1.5px) center / 16px 16px;
-    mask-image: radial-gradient(closest-side, #000 28%, transparent);
+    background: radial-gradient(circle, oklch(100% 0 0) 1px, transparent 1.5px) center / 16px 16px;
+    mask-image: radial-gradient(closest-side, oklch(0% 0 0) 28%, transparent);
   }
   h2 {
     font-size: clamp(1.75rem, 4vw, 2.5rem);
