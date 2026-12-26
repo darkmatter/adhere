@@ -6,7 +6,7 @@ import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
 const samples = [
   {
     tab: "Schedules",
-    rule: "effect/repeat-with-a-schedule",
+    rule: "effect/basics/repeat-with-a-schedule",
     score: "0.98",
     title: "A loop that sleeps becomes a schedule.",
     note: "One check is a function of its own, and how often it runs is one value.",
@@ -41,7 +41,7 @@ const awaitNewAccount = (api, baseline, closed) =>
   },
   {
     tab: "Errors",
-    rule: "effect/errors-told-apart-by-tag",
+    rule: "effect/errors/errors-told-apart-by-tag",
     score: "0.89",
     title: "An error is told apart by its tag, not its text.",
     note: "Rewording a message can no longer break the check.",
@@ -72,7 +72,7 @@ const binding = yield* flagsBinding.pipe(
   },
   {
     tab: "Services",
-    rule: "effect/operations-belong-to-services",
+    rule: "effect/services/operations-belong-to-services",
     score: "0.89",
     title: "Loose functions become a service.",
     note: "Callers ask for RepositoryNotes, and no longer know what it is stored in.",
@@ -116,7 +116,7 @@ export class RepositoryNotes extends Context.Service<
   },
   {
     tab: "Tests",
-    rule: "effect/tests-swap-layers",
+    rule: "effect/testing/tests-swap-layers",
     score: "0.88",
     title: "A test swaps a layer instead of patching a module.",
     note: "The test replaces a service that TypeScript checks, not a file path.",
@@ -148,8 +148,8 @@ const gitHubCli = Layer.succeed(GitHubCli, {
   <h2>Found in our own code.</h2>
   <p class="lead">
     Four findings from one of our TypeScript repos, and the code that replaced them. Trimmed, with
-    some names changed. To start without writing a rule, turn on one of the
-    <a href="/adhere/presets/">presets</a>.
+    some names changed. All four rules are in the{" "}
+    <a href="/adhere/presets/">effect preset</a>.
   </p>
   <Tabs>
     {
