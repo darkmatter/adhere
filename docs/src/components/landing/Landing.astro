@@ -1,6 +1,7 @@
 ---
-// The landing page: the pitch, the install command, and a real finding.
+// The landing page: the pitch, the install command, a real finding, and real fixes.
 import Finding from "./Finding.astro";
+import Samples from "./Samples.astro";
 ---
 
 <section class="a not-content">
@@ -44,6 +45,8 @@ import Finding from "./Finding.astro";
       Judgments are cached by file and rule text. Commit the cache; unchanged files cost nothing.
     </li>
   </ul>
+
+  <Samples />
 </section>
 
 <script>
@@ -58,11 +61,24 @@ import Finding from "./Finding.astro";
 
 <style>
   .a {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     padding-block: 4rem 2rem;
+  }
+  /* The topo pattern from the brand packet, across the window and faded at its edges. */
+  .a::before {
+    content: "";
+    position: absolute;
+    inset: -4rem calc(50% - 50vw) auto;
+    z-index: -1;
+    height: 64rem;
+    opacity: 0.75;
+    background: url("../../assets/patterns/topo.svg") center / cover no-repeat;
+    mask-image: radial-gradient(closest-side, oklch(0% 0 0) 42%, transparent);
   }
   .eyebrow {
     font-family: var(--__sl-font-mono);
@@ -136,7 +152,6 @@ import Finding from "./Finding.astro";
     border: 1px solid var(--dm-border);
     border-radius: 0.75rem;
     overflow: hidden;
-    box-shadow: 0 0 80px -20px color-mix(in oklch, var(--dm-mint) 35%, transparent);
   }
   .bar {
     display: flex;
@@ -185,6 +200,8 @@ import Finding from "./Finding.astro";
   /* The landing brings its own headline: drop the page title panel, widen the page. */
   main:has(.a) {
     --sl-content-width: 72rem;
+    /* The patterns run the full width of the viewport, scrollbar included. */
+    overflow-x: clip;
   }
   main:has(.a) > .content-panel:first-of-type {
     display: none;
