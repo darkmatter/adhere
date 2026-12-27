@@ -93,12 +93,20 @@ git push origin v0.3.0
    `.github/workflows/publish.yaml`, directly, avoiding a chained GitHub Release
    event created by `GITHUB_TOKEN`.
 4. The publish workflow verifies that `package.json` matches the release tag,
-   builds the platform packages, attaches their executables to the GitHub
-   Release, and publishes each package before `@drkmttr/adhere`, which it first
-   lists them in as `optionalDependencies` at the same version.
+   builds the platform packages, and attaches their executables to the GitHub
+   Release.
+5. For a stable release, after the assets are uploaded and before npm publish,
+   the workflow automatically commits the updated Homebrew formula to `main`
+   in this repository. Retrying the same version refreshes the SHA-256
+   checksums for the rebuilt executables. Retrying an older release never
+   downgrades the formula; prereleases leave it unchanged.
+6. The workflow publishes each platform package before `@drkmttr/adhere`,
+   which lists them as `optionalDependencies` at the same version.
 
-CI, and the publish workflow before it publishes, run `scripts/verify-npm.ts`
-on Linux and on both Macs. Windows is built, but not run.
+CI runs `scripts/verify-npm.ts` on Linux and on a GitHub-hosted macOS ARM64
+runner (`macos-15`). Pull requests from forks run on Linux only. The publish
+workflow runs the same check on Linux and macOS ARM64 before publishing.
+Windows is built, but not run.
 
 <details>
 <summary>More on publishing</summary>

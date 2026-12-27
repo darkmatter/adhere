@@ -4,6 +4,11 @@
 
 ### Added
 
+- Four rules in the `effect` preset: `effect/basics/repeat-with-a-schedule`, `effect/errors/errors-told-apart-by-tag`, `effect/services/operations-belong-to-services`, and `effect/testing/tests-swap-layers`. They judge only files that import Effect.
+- An `openrouter` provider: `openrouter({ model })` in a config asks a decision model on OpenRouter's Decisions API, named by its OpenRouter slug. Its key defaults to `OPENROUTER_API_KEY`, or the one `adhere login` saved, which `adhere logout` deletes; `apiKey` in the config passes another. It is tested with Google's Gemini Decision 2 (`google/gemini-decision-2`) and Perplexity's Decider v1.3 (`perplexity/pplx-decider-v1.3:free`), the two that judged adhere's findings best in the decision-index study, both better than Jev.
+- `adhere rules create` now supports transcript rules (`type: transcript`): it asks whether a new rule judges code or an agent transcript (putting the agent's suggestion first), skips Oxlint and file-context steps for transcript rules, offers to import local agent sessions when no history is kept, pulls candidate excerpts from kept violations and raw transcripts, trials the draft against kept turns with the report kept in the user's private store, and saves judged example and trial verdicts as labeled excerpts for future evals.
+- `adhere transcripts import [--agent claude|codex|omp]`: imports past turns for the current repository from Claude Code, Codex, and omp local session logs into adhere's persistent local transcript store using the same turn format as live hooks.
+- Install the standalone executable on macOS or Linux from the `darkmatter/adhere` Homebrew tap. See [Install](https://dm.sh/adhere/install/) for the tap and upgrade commands.
 - Rules say which files they apply to with `include.names`: globs on a file's own name, such as `["*.ts", "*.tsx"]` or `["Dockerfile"]`, in Markdown front matter, TypeScript rules, and inline rules. Names do not depend on a repository's layout, so shared rules carry them. `exclude.names` leaves files out by name. A rule without `include.names` judges every kind of file, and each run warns and names those rules; add names, or `["*"]` for a rule about every kind of file. Every built-in preset rule names TypeScript files, and `adhere rules create` writes names into each draft.
 - `overrides` takes `paths` for a rule: repository-root-relative globs, as in `"security/parameterized-queries": { paths: ["apps/api/**"] }`. The rule then judges only the files they match, among those its own filters take, so a preset or shared rule applies to the part of a repository it is relevant to without being copied or edited. Paths for a transcript rule refuse the run.
 - Rules support local `include` and `exclude` filters with repository-relative path globs and content regular expressions, in Markdown front matter, TypeScript rules, and inline rules. They select file/rule pairs before model requests or cached findings; exclusions win.
@@ -18,7 +23,7 @@
 - `adhere init --shared org/repo` scaffolds `.adhere/instructions/00-workflow.md` and a plain ESM `oxlint/` package (`index.js`, `index.d.ts`, `rules.json`) exported as `@org/repo/oxlint`, for shared Oxlint settings a consumer spreads into Vite+ or plain Oxlint.
 - A bundled Oxlint native-rule catalog (`src/oxlint/catalog.json`), generated from the installed Oxlint by `bun run oxlint:catalog` and verified offline by `bun run oxlint:catalog:check`, which CI runs.
 - Docs Reference pages for every command and flag and every config key, generated at build time from the CLI and the config schema's `description` annotations.
-- Configurable decision-model providers, including Jev, OpenAI, Cloudflare Workers AI, and custom adapters. OpenAI credentials can be managed separately with `login --openai` and `logout --openai`.
+- Configurable decision-model providers, including Jev, OpenAI, Cloudflare Workers AI, and custom adapters. `adhere login` asks which API key to add (TypeSafe AI's, OpenAI's, or OpenRouter's), and `adhere logout` deletes a saved key, asking which when more than one is saved; without a terminal, `login` reads a TypeSafe AI key from stdin.
 - Provider-aware eval reporting for latency, unanswered questions, and shared repository scoring; rule-detail and provider-comparison studies with expanded labeled datasets.
 - A semantic-read pilot with frozen cases, inputs, and results, plus digest-checked rescoring. Its historical results do not measure the current compiler-type/declaration-scope format.
 - Installed-package native-read verification on Linux and macOS ARM/Intel, with macOS checks gating publishing.
@@ -38,6 +43,8 @@
 
 ### Changed
 
+- Transcript history now lives in `$XDG_DATA_HOME/adhere/transcripts/` (or `~/.local/share/adhere/transcripts/`) instead of the system temp directory, replacing `transcript.keep` with `transcript.maxMb` (default `50` MiB; `0` keeps none) for raw transcripts while keeping all violations permanently. Projects can opt in to storing labeled eval excerpts in `.adhere/excerpts/` with `transcript.excerpts: "project"` (default `"user"`).
+- `adhere lint --type transcript` and `--hook` no longer error when a project has no transcript rules: both exit 0 without calling Jev and still record raw turns locally (within `transcript.maxMb`).
 - `adhere lint` reads files of any extension, including JavaScript, Python, Markdown, JSON, and extensionless files, instead of TypeScript only. Declaration files, adhere's config files, and skipped directories stay left out, and common credential file names (`.env`, `.env.*`, `.npmrc`, `.netrc`, `*.pem`, `*.key`, `secrets.yaml`, `secrets.yml`, `secrets.json`) are never read. A file that no rule takes by its name and path is left out of the run unread, apart from the `dependents` read, which still opens every JavaScript and TypeScript file for its imports. Comment stripping, `adhere-ignore` comments, compiler context, and import reading apply to JavaScript and TypeScript only; other files are sent as written. A rule of your own without `include.names` now judges every kind of file, which costs more: name its files.
 - Pruning the cache keeps answers only about files the run's rules take by name and path. A run whose rules cover fewer files than another's now prunes the other's answers about the rest.
 - `dependents.files` counts JavaScript importers too, and resolves a specifier to a `.js`, `.jsx`, `.mjs`, or `.cjs` file.
@@ -62,6 +69,7 @@
 ### Removed
 
 - The `reference` and `avoid` keys of a config rule and `avoid` as a fence tag or heading in a `RULE.md`, and the refusal of a rule-level `reads`. A config rule whose only example is under `reference` or `avoid` fails for lack of an example, and a fence tagged `avoid` or under an `Avoid` heading is code to write.
+- The `--openai` flag of `adhere login` and `adhere logout`. `adhere login` asks which key to add, and `adhere logout` asks which saved key to delete when several are saved. A script that piped an OpenAI key to `adhere login --openai` passes `OPENAI_API_KEY` instead.
 
 ### Fixed
 

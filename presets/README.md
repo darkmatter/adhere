@@ -77,10 +77,11 @@ it may be less accurate until a declared read is enabled.
 - **Source.** The
   [effect-solutions](https://github.com/kitlangton/effect-solutions) docs and
   the [effect/platform](https://effect.website/docs/platform/introduction/)
-  docs.
+  docs, and what Darkmatter's own Effect code got wrong.
 
 - [`effect/basics/gen-for-sequencing`](./effect/basics/gen-for-sequencing/RULE.md): Sequential effectful steps use `Effect.gen` and `yield*`.
 - [`effect/basics/instrument-with-pipe`](./effect/basics/instrument-with-pipe/RULE.md): Timeouts, retries, logging, and spans attach with `.pipe`.
+- [`effect/basics/repeat-with-a-schedule`](./effect/basics/repeat-with-a-schedule/RULE.md): Polling and retries take a `Schedule` instead of a loop that sleeps.
 - [`effect/config/business-logic-depends-on-config-service`](./effect/config/business-logic-depends-on-config-service/RULE.md): Business logic depends on a config service, not Config reads.
 - [`effect/config/secrets-are-redacted`](./effect/config/secrets-are-redacted/RULE.md): Tokens, passwords, and keys are read with `Config.Redacted`.
 - [`effect/config/tests-provide-values-directly`](./effect/config/tests-provide-values-directly/RULE.md): Tests supply config with `Layer.succeed` on the config service.
@@ -89,12 +90,15 @@ it may be less accurate until a declared read is enabled.
 - [`effect/data/variants-are-tagged-unions`](./effect/data/variants-are-tagged-unions/RULE.md): Domain variants are tagged schemas in a union.
 - [`effect/errors/catch-defects-at-boundaries-only`](./effect/errors/catch-defects-at-boundaries-only/RULE.md): Defects are caught only at system boundaries.
 - [`effect/errors/defects-for-bugs`](./effect/errors/defects-for-bugs/RULE.md): Bugs and invariant violations are defects, not typed errors.
+- [`effect/errors/errors-told-apart-by-tag`](./effect/errors/errors-told-apart-by-tag/RULE.md): Typed errors are told apart by `_tag`, not `instanceof` or a message.
 - [`effect/errors/wrap-external-errors`](./effect/errors/wrap-external-errors/RULE.md): External errors are wrapped in tagged errors.
 - [`effect/services/dependencies-through-layers`](./effect/services/dependencies-through-layers/RULE.md): Service dependencies are yielded inside the service's Layer.
 - [`effect/services/fresh-layer-per-test`](./effect/services/fresh-layer-per-test/RULE.md): Each `it.effect` test provides its own layer.
 - [`effect/services/memoize-parameterized-layers`](./effect/services/memoize-parameterized-layers/RULE.md): Parameterized layers are built once and stored in a constant.
 - [`effect/services/no-mutable-state`](./effect/services/no-mutable-state/RULE.md): Service interfaces expose only readonly members.
+- [`effect/services/operations-belong-to-services`](./effect/services/operations-belong-to-services/RULE.md): Database, cache, queue, and API operations are methods of a service.
 - [`effect/testing/test-clock-for-time`](./effect/testing/test-clock-for-time/RULE.md): Tests that depend on time use `TestClock`.
+- [`effect/testing/tests-swap-layers`](./effect/testing/tests-swap-layers/RULE.md): Tests replace a dependency with a layer, not a patched module or global.
 
 ## alchemy
 

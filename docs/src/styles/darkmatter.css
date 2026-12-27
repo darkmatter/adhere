@@ -29,9 +29,10 @@
   --sl-color-black: var(--dm-background);
 
   --sl-color-accent-low: color-mix(in oklch, var(--dm-mint) 15%, var(--dm-background));
-  /* --sl-color-accent: var(--dm-mint); */
-  --sl-color-accent: oklch(0.85 0.15 58.28);
-  --sl-color-accent-high: oklch(0.8 0.18 64.28);
+  --sl-color-accent: var(--dm-mint);
+   --sl-color-accent-high: var(--dm-mint-light);
+  /* --sl-color-accent: oklch(0.85 0.15 58.28); */
+  /* --sl-color-accent-high: oklch(0.8 0.18 64.28); */
   --sl-color-red-low: var(--dm-destructive);
 
   --sl-color-text: var(--dm-zinc-300);

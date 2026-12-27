@@ -8,7 +8,13 @@
  * explicitly untested; it never counts as validation.
  */
 import { type Agent } from "#create/agents.ts";
-import { RuleNotCreated, asking, filterAdvicePrompt, inspectionPrompt } from "#create/ask.ts";
+import {
+  RuleNotCreated,
+  asking,
+  filterAdvicePrompt,
+  inspectionPrompt,
+  transcriptInspectionPrompt,
+} from "#create/ask.ts";
 import { line, note, renderMarkdown, said, spinning, warn } from "#create/look.ts";
 import {
   type TrialDraft,
@@ -37,6 +43,7 @@ export type FindingVerdict = "correct" | "false-positive" | "unsure";
 /** One finding the user judged, with the note they added when they did. */
 export interface FindingReview {
   readonly where: string;
+  readonly excerpt?: string;
   readonly probability?: number;
   readonly verdict: FindingVerdict;
   readonly note?: string;
@@ -69,6 +76,8 @@ export interface TrialSubject<D, R = never> {
   readonly agent: Agent;
   readonly root: string;
   readonly id: string;
+  readonly unit?: "files" | "transcripts";
+  readonly store?: string;
   readonly draft: D;
   readonly toDraft: (draft: D) => TrialDraft;
   readonly approve: (draft: D) => Effect.Effect<Approval<D>, TrialFailure, R>;
@@ -95,7 +104,10 @@ const messageOf = (cause: unknown): string => {
   return cause instanceof Error ? cause.message : String(cause);
 };
 
-const filesWord = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
+const unitWord = (count: number, unit: "files" | "transcripts" = "files") =>
+  unit === "transcripts"
+    ? `${count} transcript${count === 1 ? "" : "s"}`
+    : `${count} file${count === 1 ? "" : "s"}`;
 
 const whereOf = (finding: TrialFinding) => {
   const at = finding.lines ?? finding.section;
@@ -105,7 +117,7 @@ const whereOf = (finding: TrialFinding) => {
 
 /** What a preview costs, with only the numbers adhere actually knows. */
 const describePreview = (preview: TrialPreview) => {
-  const parts = [filesWord(preview.selected)];
+  const parts = [unitWord(preview.selected, preview.unit)];
   if (preview.requests > 0) {
     parts.push(`${preview.requests} request${preview.requests === 1 ? "" : "s"}`);
   }
@@ -119,22 +131,36 @@ const describePreview = (preview: TrialPreview) => {
 
 const showPreview = (scope: TrialScope, preview: TrialPreview) =>
   Effect.gen(function* () {
-    const label = scope.kind === "all" ? "The entire repo" : `The first ${scope.limit} files`;
+    const unit = preview.unit ?? "files";
+    const label =
+      unit === "transcripts"
+        ? scope.kind === "all"
+          ? "All kept transcripts"
+          : `The latest ${unitWord(scope.limit, unit)}`
+        : scope.kind === "all"
+          ? "The entire repo"
+          : `The first ${scope.limit} files`;
     yield* note(`${label}: ${describePreview(preview)}.`);
     if (preview.eligible > preview.selected) {
-      yield* note(`${preview.eligible} eligible files; ${preview.selected} selected.`);
+      yield* note(`${unitWord(preview.eligible, unit)} eligible; ${preview.selected} selected.`);
     }
     if (preview.cached > 0) yield* note(`${preview.cached} cached judgments.`);
     if (preview.deferred > 0) {
-      yield* note(`${filesWord(preview.deferred)} wait for a later run.`);
+      yield* note(`${unitWord(preview.deferred, unit)} wait for a later run.`);
     }
     if (preview.skipped > 0) {
       yield* note(
-        `${filesWord(preview.skipped)} skipped (too long, or left out by the rule's filters).`,
+        unit === "transcripts"
+          ? `${preview.skipped} window${preview.skipped === 1 ? "" : "s"} or pruned turn${preview.skipped === 1 ? "" : "s"} skipped.`
+          : `${unitWord(preview.skipped, unit)} skipped (too long, or left out by the rule's filters).`,
       );
     }
     if (preview.requests === 0) {
-      yield* note("Nothing to send: the selected files have no pending requests.");
+      yield* note(
+        unit === "transcripts"
+          ? "Nothing to send: the selected transcripts have no pending requests."
+          : "Nothing to send: the selected files have no pending requests.",
+      );
     }
     if (preview.provider !== undefined) yield* note(`Requests go to ${preview.provider}.`);
     yield* note("Plan only: no requests sent.");
@@ -165,7 +191,11 @@ const previewOf = <D, R>(
   scope: TrialScope,
   files?: ReadonlyArray<string>,
 ) =>
-  previewTrial(subject.toDraft(draft), scope, files === undefined ? {} : { files }).pipe(
+  previewTrial(subject.toDraft(draft), scope, {
+    root: subject.root,
+    ...(subject.store === undefined ? {} : { store: subject.store }),
+    ...(files === undefined ? {} : { files }),
+  }).pipe(
     Effect.map((preview): Previewed => ({ _tag: "Preview", preview })),
     Effect.catch((cause): Effect.Effect<Previewed> =>
       Effect.succeed({ _tag: "Failed", message: messageOf(cause) }),
@@ -177,6 +207,65 @@ type ScopeChoice = TrialScope | "custom" | "skip";
 /** The trial's scope, with the default's real cost when it could be worked out. */
 const chooseScope = <D, R>(subject: TrialSubject<D, R>, draft: D) =>
   Effect.gen(function* () {
+    if (subject.unit === "transcripts") {
+      const base = yield* previewOf(subject, draft, { kind: "all" });
+      if (base._tag === "Preview" && base.preview.eligible === 0) {
+        return { _tag: "Empty" } as const;
+      }
+      if (base._tag === "Failed") {
+        yield* note(`Could not estimate the trial: ${base.message}`);
+      }
+      const eligible = base._tag === "Preview" ? base.preview.eligible : undefined;
+      const picked = yield* Prompt.run(
+        Prompt.Select<ScopeChoice>({
+          message: "Trial the draft on kept transcripts before writing it?",
+          choices: [
+            {
+              title:
+                eligible === undefined
+                  ? "All kept transcripts"
+                  : `All kept transcripts (${eligible})`,
+              value: { kind: "all" } as const,
+              description:
+                base._tag === "Preview"
+                  ? describePreview(base.preview)
+                  : "Every kept turn; the cost is shown before it runs.",
+            },
+            {
+              title: "Another number of transcripts",
+              value: "custom" as const,
+              description: "A positive whole number, violations first.",
+            },
+            {
+              title: "Skip the trial",
+              value: "skip" as const,
+              description: "Write the draft untested.",
+            },
+          ],
+        }),
+      );
+      if (picked === "skip") return { _tag: "Skip" } as const;
+      if (picked === "custom") {
+        const value = yield* Prompt.run(
+          Prompt.String({
+            message: "How many transcripts?",
+            validate: (input) => {
+              const count = parseTrialFiles(input);
+              return count === undefined
+                ? Effect.fail("A positive whole number.")
+                : Effect.succeed(String(count));
+            },
+          }),
+        );
+        return { _tag: "Scope", scope: { kind: "files", limit: Number(value) } } as const;
+      }
+      return {
+        _tag: "Scope",
+        scope: picked,
+        ...(base._tag === "Preview" ? { preview: base.preview } : {}),
+      } as const;
+    }
+
     const base = yield* previewOf(subject, draft, {
       kind: "files",
       limit: DEFAULT_TRIAL_FILES,
@@ -254,7 +343,11 @@ const runOnce = <D, R>(
 ) =>
   spinning(
     `Trialling ${subject.id}`,
-    runTrial(subject.toDraft(draft), scope, files === undefined ? {} : { files }),
+    runTrial(subject.toDraft(draft), scope, {
+      root: subject.root,
+      ...(subject.store === undefined ? {} : { store: subject.store }),
+      ...(files === undefined ? {} : { files }),
+    }),
   ).pipe(
     Effect.map((run): Ran => ({ _tag: "Run", run })),
     Effect.catch((cause): Effect.Effect<Ran> =>
@@ -264,12 +357,19 @@ const runOnce = <D, R>(
 
 const showRun = (run: TrialRun) =>
   Effect.gen(function* () {
+    const unit = run.unit ?? "files";
     yield* note(
-      `Trialled ${filesWord(run.files)}: ${run.judged} judged, ${run.cached} cached, ${run.skipped} skipped, ${run.waiting} waiting.`,
+      unit === "transcripts"
+        ? `Trialled ${unitWord(run.files, unit)}: ${run.judged} judged, ${run.skipped} skipped.`
+        : `Trialled ${unitWord(run.files, unit)}: ${run.judged} judged, ${run.cached} cached, ${run.skipped} skipped, ${run.waiting} waiting.`,
     );
     yield* note(`${run.findings.length} finding${run.findings.length === 1 ? "" : "s"}.`);
     if (run.judged === 0 && run.files > 0) {
-      yield* note("No request was sent: every selected file was cached or skipped.");
+      yield* note(
+        unit === "transcripts"
+          ? "No request was sent: every selected transcript was skipped."
+          : "No request was sent: every selected file was cached or skipped.",
+      );
     }
     yield* note(`Report: ${run.reportPath}`);
     for (const limitation of run.notes) yield* note(limitation);
@@ -282,8 +382,10 @@ const inspect = <D, R>(subject: TrialSubject<D, R>, run: TrialRun) =>
     asking(
       subject.agent,
       "to inspect the trial report",
-      subject.root,
-      inspectionPrompt(run.reportPath, subject.id),
+      run.inspectCwd ?? subject.root,
+      run.unit === "transcripts"
+        ? transcriptInspectionPrompt(run.inspectReportPath ?? run.reportPath, subject.id)
+        : inspectionPrompt(run.reportPath, subject.id),
     ),
   ).pipe(
     Effect.map((text) => ({ _tag: "Text", text }) as const),
@@ -301,7 +403,7 @@ type Advice =
  * the answer.
  */
 const filterAdvice = <D, R>(subject: TrialSubject<D, R>, run: TrialRun, first: boolean) =>
-  first && run.draft.kind === "adhere"
+  first && run.draft.kind === "adhere" && run.unit !== "transcripts"
     ? spinning(
         `Asking ${subject.agent} whether the rule needs filters`,
         asking(
@@ -381,6 +483,7 @@ const drill = (findings: ReadonlyArray<TrialFinding>) =>
       const note = yield* optionalNote("Note for the agent (optional)");
       reviews.push({
         where: whereOf(finding),
+        ...(finding.excerpt === undefined ? {} : { excerpt: finding.excerpt }),
         ...(finding.probability === undefined ? {} : { probability: finding.probability }),
         verdict,
         ...(note === undefined ? {} : { note }),
@@ -426,6 +529,7 @@ const reviewFindings = (run: TrialRun) =>
         _tag: "Accept",
         reviews: run.findings.map((finding) => ({
           where: whereOf(finding),
+          ...(finding.excerpt === undefined ? {} : { excerpt: finding.excerpt }),
           ...(finding.probability === undefined ? {} : { probability: finding.probability }),
           verdict: "correct" as const,
           ...(note === undefined ? {} : { note }),
@@ -464,10 +568,22 @@ export const trialEvidence = (
   reviews: ReadonlyArray<FindingReview>,
   advice?: string,
 ) => {
+  const unit = run.unit ?? "files";
+  const reportRef = run.inspectReportPath ?? run.reportPath;
+  const scopeLabel =
+    unit === "transcripts"
+      ? run.scope.kind === "all"
+        ? "all kept transcripts"
+        : `the latest ${unitWord(run.scope.limit, unit)}`
+      : run.scope.kind === "all"
+        ? "the entire repo"
+        : `the first ${run.scope.limit} files`;
   const lines = [
-    `Trial report: ${run.reportPath}`,
-    `Scope: ${run.scope.kind === "all" ? "the entire repo" : `the first ${run.scope.limit} files`}; ${filesWord(run.selectedFiles.length)} selected.`,
-    `Counts: ${run.files} files, ${run.judged} judged, ${run.cached} cached, ${run.skipped} skipped, ${run.waiting} waiting.`,
+    `Trial report: ${reportRef}`,
+    `Scope: ${scopeLabel}; ${unitWord(run.selectedFiles.length, unit)} selected.`,
+    unit === "transcripts"
+      ? `Counts: ${unitWord(run.files, unit)}, ${run.judged} judged, ${run.skipped} skipped.`
+      : `Counts: ${run.files} files, ${run.judged} judged, ${run.cached} cached, ${run.skipped} skipped, ${run.waiting} waiting.`,
     `Findings: ${run.findings.length}.`,
   ];
   if (advice !== undefined) {
@@ -527,6 +643,10 @@ export const trialAndReview = <D, R>(subject: TrialSubject<D, R>) =>
     }
     let draft = first.draft;
     const chosen = yield* chooseScope(subject, draft);
+    if (chosen._tag === "Empty") {
+      yield* note("No kept transcripts for this project; skipping trial.");
+      return { _tag: "Untested", draft, reason: "No kept transcripts for this project." } as const;
+    }
     if (chosen._tag === "Skip") {
       return { _tag: "Untested", draft, reason: "The trial was skipped." } as const;
     }
@@ -619,7 +739,7 @@ export const trialWriteSuffix = <D>(outcome: TrialOutcome<D>) =>
 /** Whether a draft was trialled, for the write prompt and the closing line. */
 export const trialStatus = <D>(outcome: TrialOutcome<D>) =>
   outcome._tag === "Accepted"
-    ? `Trialled on ${filesWord(outcome.run.selectedFiles.length)}: ${outcome.run.findings.length} finding${outcome.run.findings.length === 1 ? "" : "s"}.`
+    ? `Trialled on ${unitWord(outcome.run.selectedFiles.length, outcome.run.unit)}: ${outcome.run.findings.length} finding${outcome.run.findings.length === 1 ? "" : "s"}.`
     : outcome._tag === "Untested"
       ? `Not trialled: ${outcome.reason}`
       : "Not written.";

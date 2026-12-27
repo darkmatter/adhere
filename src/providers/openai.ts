@@ -52,7 +52,7 @@ const decisionOf = (question: Question) =>
       };
 
 export interface OpenAIOptions {
-  /** An OpenAI API key. Defaults to `OPENAI_API_KEY`, or the key `adhere login --openai` saved. */
+  /** An OpenAI API key. Defaults to `OPENAI_API_KEY`, or the key `adhere login` saved. */
   readonly apiKey?: string;
   /** The model to ask. Defaults to "gpt-6-luna", the only one the Decisions API takes. */
   readonly model?: string;
