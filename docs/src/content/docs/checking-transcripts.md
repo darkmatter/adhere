@@ -85,6 +85,38 @@ report counts it.
 
 ## As an agent hook
 
+Run `adhere hooks install` in a terminal. Choose a scope, then use Space to
+select Claude Code, Codex, or both and Enter to install. Only `claude` and
+`codex` found on `PATH` appear. Select none to cancel.
+
+- **This project:** run from the project root. The command updates
+  `.claude/settings.json` or `.codex/hooks.json`. You can commit these files.
+  Project hooks run `adhere` by name. If the installer warns that the login
+  shell can't find it, add its directory to the agent's `PATH`.
+- **User-wide:** updates `~/.claude/settings.json` or `~/.codex/hooks.json`,
+  respecting `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Put transcript rules in
+  `~/.config/adhere/rules/<id>/` (or `$XDG_CONFIG_HOME/adhere/rules/<id>/`)
+  to check every project, including those with no config. Without a config,
+  hooks also read `.adhere/rules/` at the session root, not nested projects.
+  Hooks use the absolute path to the executable. Run `adhere hooks install`
+  again if you move it or installed an older hook that required a config,
+  then review the updated hooks in Codex.
+  **This trusts executable TypeScript in future projects, even untrusted
+  checkouts.** Use project scope if you don't trust every project you open.
+
+Choose one scope per project. With both active, each tool call can be recorded
+twice. A project rule wins over a personal rule with the same id. Install with
+`adhere hooks install --both` to check both versions. Reinstalling updates
+generated commands, preserving unrelated settings and custom flags. To remove
+the hooks, delete the groups it added from the files it printed.
+
+Start Claude Code in the project root. Codex uses the Git root, or the
+session directory outside Git. Review and trust the hooks in Codex with
+`/hooks`. With no transcript rules, the hook exits 0 without calling Jev and records the raw turn locally (within `transcript.maxMb`).
+
+The installer registers all applicable events below, including `SubagentStop`.
+For a different set of events, use the manual examples below instead.
+
 With `--hook`, adhere reads one hook event as JSON on stdin and prints the
 answer Claude Code and Codex read:
 
@@ -184,28 +216,45 @@ project's hooks only once you trust the project and review the hooks in
 ## Privacy and history
 
 A transcript holds whatever the agent read or ran, secrets included, and
-adhere sends it to Jev, or the configured provider, as it sends code. adhere
-never adds the hook to a project; add it only where that is acceptable.
+adhere sends it to Jev, or the configured provider, as it sends code. Only
+install the hook where that is acceptable.
 
-Each check keeps the text it judged and its report, and for a hook the prompt
-and its answer, in `<temp>/adhere-<uid>/<project>-<hash>/runs/`, where
-`<temp>` is the system temp directory. It keeps the newest
-`transcript.keep`, 20 by default; 0 keeps none. A hook also keeps each
-session's last prompt under `sessions/` there, and its turn so far until the
-agent stops or you send the next prompt; adhere does not prune `sessions/`.
-adhere makes these folders so only you can open them, but does not check who
-owns or can open one that is already there. On Windows the folder is
-`<temp>/adhere/`. A transcript check writes nothing in the repository.
+Kept transcripts live in your user data directory outside the repository, at
+`$XDG_DATA_HOME/adhere/transcripts/<project>-<hash>/` (or
+`~/.local/share/adhere/transcripts/`), created readable only by you (`0700`
+folders, `0600` files). Active in-flight turns stay in the system temp
+directory under `sessions/` until the turn ends. A transcript check writes
+nothing in the repository unless the project opts into in-repo labeled excerpts.
+
+- **Raw transcripts (`transcripts/`):** kept up to `transcript.maxMb` MiB (50 by
+  default; `0` keeps none), pruning the oldest turns first. Even when a project
+  has no transcript rules yet, `adhere lint --type transcript` and `--hook` exit
+  0 without calling Jev and record the raw turn locally.
+- **Violations (`violations/`):** turns where a rule flagged a finding are kept
+  separately and never pruned by `transcript.maxMb`.
+- **Labeled excerpts (`excerpts/`):** excerpts you judge during
+  `adhere rules create` are saved as expected violations or non-violations for
+  future evals. They stay in the user folder by default; set
+  `transcript.excerpts: "project"` to store them in `.adhere/excerpts/`.
+
+To seed history from past sessions before a hook has run, import from known
+local agent locations (Claude Code, Codex, and omp):
+
+```sh
+adhere transcripts import
+adhere transcripts import --agent claude
+```
 
 ## Settings
 
 ```ts
 export default defineConfig({
-  transcript: { every: 4_000, keep: 5 },
+  transcript: { every: 4_000, maxMb: 25, excerpts: "user" },
 });
 ```
 
-| Key                | Default | What it does                                                       |
-| ------------------ | ------- | ------------------------------------------------------------------ |
-| `transcript.every` | 8,000   | Tokens of transcript per check, 1,000 to 16,000.                   |
-| `transcript.keep`  | 20      | How many checks the temp directory keeps of their text and report. |
+| Key                   | Default  | What it does                                                                                            |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `transcript.every`    | `8_000`  | Tokens of transcript per check, 1,000 to 16,000.                                                        |
+| `transcript.maxMb`    | `50`     | Maximum size in MiB for kept raw transcripts (`0` keeps none). Violations are never pruned.             |
+| `transcript.excerpts` | `"user"` | Where `adhere rules create` saves labeled eval excerpts: `"user"` or `"project"` (`.adhere/excerpts/`). |

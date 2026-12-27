@@ -158,8 +158,67 @@ describe("credentials", () => {
     expect(memory.files.get(FILE)?.text).toBe('{"apiKey":"tsk_saved"}\n');
     expect(await run(env, memory.layer, apiKey)).toBe("tsk_saved");
     const none = await run(env, memory.layer, Effect.flip(openaiKey));
-    expect(none.message).toBe(
-      `${FILE} holds no OpenAI API key. Run \`adhere login --openai\` to save one.`,
+    expect(none.message).toBe(`${FILE} holds no OpenAI API key. Run \`adhere login\` to save one.`);
+    expect((await run(env, memoryFiles().layer, Effect.flip(openaiKey))).message).toBe(
+      "No OpenAI API key. Run `adhere login` to save one, or set OPENAI_API_KEY.",
     );
+  });
+
+  it("keeps the OpenRouter key beside the other two, prefers OPENROUTER_API_KEY, and deletes only the one asked", async () => {
+    const env = { XDG_CONFIG_HOME: "/config" };
+    const both = '{"apiKey":"tsk_saved","openaiApiKey":"sk-saved"}\n';
+    const memory = memoryFiles({ [FILE]: both });
+    const openrouterKey = Effect.gen(function* () {
+      return Redacted.value(yield* (yield* Credentials).key("openrouter"));
+    });
+    const none = await run(env, memory.layer, Effect.flip(openrouterKey));
+    expect(none.message).toBe(
+      `${FILE} holds no OpenRouter API key. Run \`adhere login\` to save one.`,
+    );
+    expect((await run(env, memoryFiles().layer, Effect.flip(openrouterKey))).message).toBe(
+      "No OpenRouter API key. Run `adhere login` to save one, or set OPENROUTER_API_KEY.",
+    );
+    const saved = Effect.gen(function* () {
+      yield* (yield* Credentials).save("openrouter", Redacted.make("sk-or-saved"));
+      return yield* openrouterKey;
+    });
+    expect(await run(env, memory.layer, saved)).toBe("sk-or-saved");
+    expect(memory.files.get(FILE)?.text).toBe(
+      '{"apiKey":"tsk_saved","openaiApiKey":"sk-saved","openrouterApiKey":"sk-or-saved"}\n',
+    );
+    expect(
+      await run({ ...env, OPENROUTER_API_KEY: "sk-or-env" }, memory.layer, openrouterKey),
+    ).toBe("sk-or-env");
+    const removed = Effect.gen(function* () {
+      const credentials = yield* Credentials;
+      return [yield* credentials.remove("openrouter"), yield* credentials.remove("openrouter")];
+    });
+    expect(await run(env, memory.layer, removed)).toEqual([true, false]);
+    expect(memory.files.get(FILE)?.text).toBe(both);
+  });
+
+  it("says which keys are saved, TypeSafe AI's first, and none without a file", async () => {
+    const env = { XDG_CONFIG_HOME: "/config" };
+    const saved = Effect.gen(function* () {
+      return yield* (yield* Credentials).saved;
+    });
+    expect(await run(env, memoryFiles().layer, saved)).toEqual([]);
+    const memory = memoryFiles({ [FILE]: '{"openrouterApiKey":"sk-or-saved"}\n' });
+    expect(await run(env, memory.layer, saved)).toEqual(["openrouter"]);
+    const added = Effect.gen(function* () {
+      const credentials = yield* Credentials;
+      yield* credentials.save("typesafe", Redacted.make("tsk_saved"));
+      return yield* credentials.saved;
+    });
+    expect(await run(env, memory.layer, added)).toEqual(["typesafe", "openrouter"]);
+  });
+
+  it("deletes the file when the OpenRouter key was the last one in it", async () => {
+    const memory = memoryFiles({ [FILE]: '{"openrouterApiKey":"sk-or-saved"}\n' });
+    const removed = Effect.gen(function* () {
+      return yield* (yield* Credentials).remove("openrouter");
+    });
+    expect(await run({ XDG_CONFIG_HOME: "/config" }, memory.layer, removed)).toBe(true);
+    expect(memory.files.size).toBe(0);
   });
 });

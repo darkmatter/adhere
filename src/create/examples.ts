@@ -9,8 +9,11 @@ import {
   type Reviewed,
   askingFor,
   examplesPrompt,
+  transcriptExamplesPrompt,
 } from "#create/ask.ts";
-import { excerpt, line, note, said, warn } from "#create/look.ts";
+import { excerpt, line, note, said, spinning, warn } from "#create/look.ts";
+import { importTranscripts } from "#workflows/transcript-import.ts";
+import { listTranscriptHistory } from "#workflows/transcript-runs.ts";
 import { Effect, FileSystem, Option, Path } from "effect";
 import { Prompt } from "effect/cli";
 
@@ -66,7 +69,11 @@ export const review = (agent: Agent, root: string, candidates: ReadonlyArray<Can
     }
     if (missing > 0) {
       yield* note(
-        "Left out " + missing + " excerpt" + (missing === 1 ? "" : "s") + " not found in the repo.",
+        "Left out " +
+          missing +
+          " excerpt" +
+          (missing === 1 ? "" : "s") +
+          " not found in the source.",
       );
     }
     return reviewed;
@@ -91,4 +98,53 @@ export const reviewedInRepository = (agent: Agent, root: string, idea: string, i
       ),
     );
     return yield* review(agent, root, found.candidates);
+  });
+
+export const reviewedInTranscripts = (
+  agent: Agent,
+  root: string,
+  store: string,
+  idea: string,
+  id: string,
+  config: { readonly maxMb: number; readonly every: number },
+) =>
+  Effect.gen(function* () {
+    let history = yield* listTranscriptHistory(store);
+    if (history.length === 0) {
+      const importLocal = yield* Prompt.run(
+        Prompt.Confirm({
+          message:
+            "No kept transcripts for this project yet. Import from local agent sessions (Claude Code, Codex, omp)?",
+          initial: true,
+        }),
+      );
+      if (importLocal) {
+        const { imported, byHarness } = yield* spinning(
+          "Importing local agent transcripts",
+          importTranscripts(root, { ...config, store }),
+        );
+        const breakdown =
+          imported > 0
+            ? ` (Claude Code: ${byHarness.claude}, Codex: ${byHarness.codex}, omp: ${byHarness.omp})`
+            : "";
+        yield* note(`Imported ${imported} turn${imported === 1 ? "" : "s"}${breakdown}.`);
+        history = yield* listTranscriptHistory(store);
+      }
+    }
+    if (history.length === 0) {
+      yield* note("No kept transcripts available; the agent will write examples of its own.");
+      return [];
+    }
+    const found = yield* askingFor(
+      agent,
+      "for transcript excerpts to judge",
+      store,
+      transcriptExamplesPrompt(idea, id),
+      Candidates,
+    ).pipe(
+      Effect.catch(({ message }) =>
+        warn("No transcript excerpts: " + message).pipe(Effect.as({ candidates: [] })),
+      ),
+    );
+    return yield* review(agent, store, found.candidates);
   });

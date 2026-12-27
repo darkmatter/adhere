@@ -31,9 +31,12 @@ describe("cli", () => {
       "postinstall",
       "list",
       "install",
+      "hooks",
       "login",
       "logout",
       "skill",
+      "rules",
+      "transcripts",
     ]) {
       expect(subcommands).toMatch(new RegExp(`^  ${name} `, "m"));
     }
@@ -118,20 +121,34 @@ describe("cli", () => {
     expect(again.stdout).toBe(`No API key is saved in ${file}.\n`);
   });
 
-  it("saves an OpenAI key piped to login --openai beside TypeSafe AI's, and logout --openai deletes only it", async () => {
-    const configHome = join(tmpdir(), `adhere-login-openai-${Date.now()}`);
+  it("refuses a piped logout with two keys saved, naming a terminal, and deletes neither", async () => {
+    const configHome = join(tmpdir(), `adhere-logout-two-${Date.now()}`);
     const file = join(configHome, "adhere", "credentials.json");
+    const saved = '{"apiKey":"tsk_test","openaiApiKey":"sk-test"}\n';
+    await mkdir(join(configHome, "adhere"), { recursive: true });
+    await writeFile(file, saved, "utf8");
 
-    await piped(["login"], "tsk_test\n", configHome);
-    const login = await piped(["login", "--openai"], "sk-test\n", configHome);
-    expect(login.stdout).toBe(`Saved the OpenAI API key to ${file}.\n`);
-    expect(await readFile(file, "utf8")).toBe('{"apiKey":"tsk_test","openaiApiKey":"sk-test"}\n');
+    const refused = await piped(["logout"], "", configHome).then(
+      () => undefined,
+      (error: { readonly code: number; readonly stdout: string; readonly stderr: string }) => error,
+    );
+    expect(refused?.code).toBe(1);
+    // The runtime logs a refusal to stdout or stderr, depending on where each leads.
+    expect(`${refused?.stdout}${refused?.stderr}`).toContain(
+      "Run `adhere logout` in a terminal to choose which key to delete.",
+    );
+    expect(await readFile(file, "utf8")).toBe(saved);
+  });
 
-    const logout = await piped(["logout", "--openai"], "", configHome);
-    expect(logout.stdout).toBe(`Deleted the OpenAI API key saved in ${file}.\n`);
-    expect(await readFile(file, "utf8")).toBe('{"apiKey":"tsk_test"}\n');
-    const again = await piped(["logout", "--openai"], "", configHome);
-    expect(again.stdout).toBe(`No OpenAI API key is saved in ${file}.\n`);
+  it("deletes the only saved key on a piped logout, whichever it is, and says which", async () => {
+    const configHome = join(tmpdir(), `adhere-logout-one-${Date.now()}`);
+    const file = join(configHome, "adhere", "credentials.json");
+    await mkdir(join(configHome, "adhere"), { recursive: true });
+    await writeFile(file, '{"openrouterApiKey":"sk-or-test"}\n', "utf8");
+
+    const logout = await piped(["logout"], "", configHome);
+    expect(logout.stdout).toBe(`Deleted the OpenRouter API key saved in ${file}.\n`);
+    await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("refuses a piped key that is not one word, and saves nothing", async () => {
@@ -182,6 +199,56 @@ describe("cli", () => {
       installRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
     );
   });
+
+  it("loads personal rules without a config and separates mixed judgments by owner", async () => {
+    const home = await mkdtemp(join(tmpdir(), "adhere-personal-"));
+    installRoots.push(home);
+    const cwd = join(home, "repo");
+    const personal = join(home, ".config/adhere/rules/ports");
+    await mkdir(personal, { recursive: true });
+    await mkdir(cwd);
+    await writeFile(join(cwd, "a.ts"), "export const port = 42;\n");
+    await writeFile(
+      join(personal, "RULE.md"),
+      '---\ndescription: Ports must be branded.\ninclude: {"names": ["*.ts"]}\n---\n\nconst port = Port(42);\n',
+    );
+    const { TYPESAFE_API_KEY: _key, XDG_CONFIG_HOME: _config, ...env } = process.env;
+    const cache = join(home, "cache");
+    const run = (...args: string[]) =>
+      execFileAsync("bun", [main, ...args], {
+        cwd,
+        env: { ...env, HOME: home, XDG_CACHE_HOME: cache },
+      });
+    expect((await run("validate")).stdout).toContain("1 rule loaded.");
+    expect((await run("lint", "--limit", "0")).stderr).toContain("1 file and 1 rule:");
+    expect(await readdir(cwd)).toEqual(["a.ts"]);
+
+    const config = join(cwd, "adhere.config.ts");
+    await writeFile(
+      config,
+      `export default {
+        reads: [],
+        rules: { ports: { description: "Use a port range.", must: "Port.range(1, 42)", include: { names: ["a.ts"] } } },
+        provider: { model: "local", ask: async (_, questions) => ({
+          answers: Object.fromEntries(questions.map(({ id }) => [id, id === "user/ports" ? 0.22 : 0.11])),
+        }) },
+      };`,
+    );
+    const shared = join(cwd, ".adhere/cache/files");
+    const scores = async (directory: string) =>
+      Object.values<{ probability: number }>(
+        JSON.parse(await readFile(join(directory, (await readdir(directory))[0] ?? ""), "utf8"))
+          .answers,
+      ).map(({ probability }) => probability);
+    await run("lint", "--filter", "a.ts");
+    expect(await scores(shared)).toEqual([0.11]);
+    await expect(stat(join(cache, "adhere"))).rejects.toMatchObject({ code: "ENOENT" });
+    await run("lint", "--filter", "a.ts", "--both");
+    const project = createHash("sha256").update(cwd).digest("hex");
+    expect(await scores(join(cache, "adhere", project, "files"))).toEqual([0.22]);
+    expect(await readdir(shared)).toHaveLength(1);
+    expect(await scores(shared)).toEqual([0.11]);
+  }, 30_000);
 
   /**
    * A source repo whose `.adhere/` names instruction files and rules, and a
@@ -770,7 +837,7 @@ describe("cli", () => {
     );
     expect(refused?.code).toBe(1);
     expect(`${refused?.stdout}${refused?.stderr}`).toContain(
-      "overrides names effect/basics/no-such-rule, which is no preset or project rule.",
+      "overrides names effect/basics/no-such-rule, which is no preset, project or personal rule.",
     );
   });
 

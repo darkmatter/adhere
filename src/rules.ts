@@ -22,6 +22,8 @@ export interface RuleEntry {
   readonly rule: Rule;
   readonly scope: string;
   readonly file?: string;
+  /** Personal judgments and tallies never belong in the checkout's shared cache. */
+  readonly personal?: true;
   /** The built-in preset the rule came from, by its whole name (effect for effect/basics), when it is not the project's own. */
   readonly preset?: string;
 }
@@ -164,21 +166,27 @@ const readRule = Effect.fn("readRule")(function* (file: string, directory: strin
   return yield* parseRuleMarkdown(text, file);
 });
 
-/**
- * Every rule under `directory`, validated and keyed by its directory's path
- * in it: `basics/gen/RULE.md` is the rule `basics/gen`.
- */
-export const loadRules = Effect.fn("loadRules")(function* (directory: string) {
+/** Load one rule directory, retaining each file's location for validation. */
+export const loadRuleDirectory = Effect.fn("loadRuleDirectory")(function* (
+  directory: string,
+  scope: string,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const entries = yield* fs
     .readDirectory(directory, { recursive: true })
     .pipe(Effect.mapError(refused(directory)));
   const files = yield* ruleFilesIn(directory, entries.map(normalized).sort(), "");
-  const rules = yield* Effect.forEach(files, ({ id, leaf }) =>
-    Effect.map(readRule(path.join(directory, leaf), directory), (rule) => [id, rule] as const),
-  );
-  return Record.fromEntries(rules) as Readonly<Record<RuleId, Rule>>;
+  return yield* Effect.forEach(files, ({ id, leaf }) => {
+    const file = path.join(directory, leaf);
+    return Effect.map(readRule(file, directory), (rule): RuleEntry => ({ id, rule, scope, file }));
+  });
+});
+
+/** Every rule under `directory`, keyed by its relative path: `basics/gen/RULE.md` is `basics/gen`. */
+export const loadRules = Effect.fn("loadRules")(function* (directory: string) {
+  const entries = yield* loadRuleDirectory(directory, directory);
+  return Record.fromEntries(entries.map(({ id, rule }) => [id, rule] as const));
 });
 
 /**
@@ -294,10 +302,13 @@ export const judgesFile = (rule: Rule, test: boolean): boolean =>
   test ? rule.tests !== undefined : rule.tests !== "only";
 
 /**
- * The flat rule map for one source file. Root rules apply everywhere. When a
- * nested `.adhere/` defines the same id, the deepest matching scope wins.
+ * The winning entry for each rule id, including its cache owner. Root rules apply everywhere.
+ * When a nested `.adhere/` defines the same id, the deepest matching scope wins.
  */
-export const applicableRules = (file: string, entries: RuleSet): Readonly<Record<RuleId, Rule>> => {
+export const applicableEntries = (
+  file: string,
+  entries: RuleSet,
+): Readonly<Record<RuleId, RuleEntry>> => {
   const winners = new Map<RuleId, RuleEntry>();
   const normalizedFile = normalized(file);
   for (const entry of entries) {
@@ -305,9 +316,8 @@ export const applicableRules = (file: string, entries: RuleSet): Readonly<Record
     const previous = winners.get(entry.id);
     winners.set(entry.id, previous === undefined ? entry : moreSpecific(entry, previous));
   }
-  return Record.fromEntries(
-    [...winners.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, entry]) => [id, entry.rule] as const),
-  ) as Readonly<Record<RuleId, Rule>>;
+  return Record.fromEntries([...winners.entries()].sort(([a], [b]) => a.localeCompare(b)));
 };
+
+export const applicableRules = (file: string, entries: RuleSet): Readonly<Record<RuleId, Rule>> =>
+  Record.map(applicableEntries(file, entries), (entry) => entry.rule);
