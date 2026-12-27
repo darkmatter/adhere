@@ -1,0 +1,970 @@
+[
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/api/admin/domains/refresh/route.ts",
+    "line": 17,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The handler has no try/catch and no .catch(): a rejected fetch or addDomainToVercel propagates to withAdmin. Line 17 reads the DELETE response with res.json() without checking res.ok and line 22 always answers success: true, but that is an unchecked status, not a caught error being discarded."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/api/cron/import/bitly/rate-limit.ts",
+    "line": 19,
+    "rule": "typescript/types/derive-dont-restate",
+    "label": "false",
+    "note": "The inline object type at lines 19-28 describes Bitly's platform_limits response, for which the program has no other type, schema or constant to derive from, so it restates nothing."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/api/stripe/integration/webhook/invoice-paid.ts",
+    "line": 198,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "real",
+    "note": "`invoice` is `event.data.object` of the `event` parameter (line 31), and line 198 assigns `invoice.currency = convertedCurrency`, overwriting the currency on the caller's Stripe event; nothing in the name invoicePaid says it changes the event, and a local variable would do, as invoiceSaleAmount does for the amount."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/api/stripe/integration/webhook/invoice-paid.ts",
+    "line": 84,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "The catch at lines 84-89 takes any failure of prisma.customer.update, not only Prisma's record-not-found, logs it and returns `{ response: \"Customer ... not found, skipping...\" }`, the same shape as every ordinary skip, so a database error is reported to the webhook route as a handled event and the sale is dropped."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/app.dub.co/embed/referrals/bounties/submission-fields.tsx",
+    "line": 394,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "No function here changes an object or array it was given: the setFiles and setUrls updaters build new arrays with spread, filter and map, and `next[i] = e.target.value` (line 394) writes to the copy made at lines 390-393, not to `prev`."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/app.dub.co/embed/referrals/bounties/submission-fields.tsx",
+    "line": 35,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "FileInput (lines 35-42) is one interface with an `uploading` flag and optional `file`, `url`, `originalFileName` and `originalFileSize`, though a file is either uploading (file, no url), uploaded (file and url) or restored from a draft (url and original name and size, no file); only readers know this, as in line 163, which reads `file.url` only when `uploading` is false."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/partners.dub.co/(dashboard)/programs/[programSlug]/invite/page.tsx",
+    "line": 71,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The page reads only through Prisma and getSession; the one cast, `r as Reward` (line 71), is on rows from the program's own database, which excludeIf covers, and the Json column group.landerData is checked with programLanderSchema.parse (line 79)."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/(ee)/partners.dub.co/(dashboard)/rewind/2025/share-rewind-modal.tsx",
+    "line": 32,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The only request, `fetch(imageUrl)` at line 32, runs in a useEffect of a client component and goes to the app's own `/api/og/partner-rewind` route, which excludeIf covers as a request from browser code to the app's own API."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/api/ai/support-chat/route.ts",
+    "line": 270,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "postSupportChatMessage catches any Slack failure (line 270), logs it and returns `threadTs` (line 275): for a reply in an existing thread that is the same value a successful post returns, and for a new thread it is undefined, which the callers at lines 181 and 229 treat as nothing to do, so the chat carries on as if the message had been posted."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/api/callback/plain/partner/route.ts",
+    "line": 48,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "`customer.externalId = user.id` (line 48) assigns to an object the handler itself made with plainCallbackSchema.parse(await req.json()) at line 28, not to its `req` argument or anything a caller holds."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/api/workspaces/[idOrSlug]/import/csv/route.ts",
+    "line": 68,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "debatable",
+    "note": "The comment-only catch at lines 68-70 drops a failure of the cleanup redis.del without logging it, so a partial import queue can be left behind unseen; but it sits inside `fail`, which then rejects with the original error (line 71), so the request still fails and nothing reads as success. Whether dropping a secondary cleanup error in favour of the first one counts as discarding is open under the rule."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/api/workspaces/[idOrSlug]/saml/route.ts",
+    "line": 10,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "createSAMLConnectionSchema (lines 10-22) is one object with metadataUrl and encodedRawMetadata both optional and a refine saying at least one must be set, so its inferred type still allows neither and the reader has to know the rule: lines 74-75 assert both with `!`. A union of an object with metadataUrl and one with encodedRawMetadata would carry it in the type."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/program/commissions/create-commission-sheet.tsx",
+    "line": 113,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`useParams() as { partnerId: string }` (line 113) claims a route param that nothing here establishes: the sheet is also opened from the /program/commissions page, whose route has no [partnerId] segment, so params.partnerId is undefined there, as the `!partnerId` check at line 313 allows for. The claim is about the app's own route tree, not outside data. `value as AccordionValue[]` (line 384) is fine, since the accordion items carry exactly those three values."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/program/commissions/create-commission-sheet.tsx",
+    "line": 52,
+    "rule": "typescript/types/derive-dont-restate",
+    "label": "false",
+    "note": "FormData (lines 52-65) takes every field type from the schema by indexed access (`CustomBody[\"partnerId\"]`, `SaleBody[\"saleAmount\"]`) on z.infer of createManualCommissionBodySchema, and StripeInvoiceFromApi is z.infer too. AccordionValue (lines 105-108) and the fetcher's return type (lines 69-73) have no type, schema or constant elsewhere to derive from."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/program/partners/invite-email-preview.tsx",
+    "line": 297,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "debatable",
+    "note": "`(editor as any).getMarkdown()` (line 297) is the file's only assertion. It casts to `any` to get past the Editor type rather than claiming a narrower one, and the `markdown` prop on the same RichTextProvider (line 292) is what gives the editor that method, so the call is sound; but nothing in the code checks it, and a cast to `any` to make a call compile is what the rule says an assertion should not be used for."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/program/resources/program-brand-assets/index.tsx",
+    "line": 81,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "ProgramBrandAssets reads no body, response, file or environment variable itself: `resources` arrives already typed from the useProgramResources hook (line 34) and is only rendered. The one cast, `workspaceId as string` (line 81), drops `undefined` from a hook value before passing it to a server action; it gives no outside data a type."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/settings/billing/upgrade/adjust-usage-row.tsx",
+    "line": 143,
+    "rule": "react/effects/event-logic-in-handlers",
+    "label": "real",
+    "note": "The Slider's onChange (line 181) only sets selectedValue, and the effect at lines 143-145 watches the value derived from it and calls the parent's onChange, so the parent is told of a slider move from an effect rather than from the handler. The effect also reports the default value on mount, but it syncs with nothing outside React."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/settings/integrations/featured-integrations.tsx",
+    "line": 137,
+    "rule": "react/effects/external-stores-use-sync-external-store",
+    "label": "real",
+    "note": "CarouselNavBar keeps the carousel's selected slide in useState (line 118) and fills it from an effect (lines 132-138) that subscribes with api.on(\"reInit\"/\"select\", onSelect) and copies api.selectedScrollSnap() into state. The Embla api is a mutable source outside React with a subscribe and a snapshot, which is what useSyncExternalStore is for."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(dashboard)/[slug]/(ee)/settings/integrations/integrations-cards.tsx",
+    "line": 66,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`CATEGORY_ORDER.indexOf(a as any)` and `indexOf(b as any)` (line 66) cast a plain string key to `any` only to silence the error that indexOf on the `as const` tuple does not accept a string. The `{} as Record<...>` reduce seed (line 50) and `groupedIntegrations[category]!` (line 84, the key comes from Object.keys of the same object) claim only what the code establishes."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/app/app.dub.co/(onboarding)/onboarding/(steps)/success/page.tsx",
+    "line": 40,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`workspace.plan as WorkspaceProps[\"plan\"]` (line 40) narrows the Prisma `plan` column, a plain `String`, to the PlanProps union with nothing checking the value is one of the plans; it is read through the app's own Prisma client, so it is not the outside data excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api-logs/capture-request-log.ts",
+    "line": 81,
+    "rule": "typescript/async/concurrent-independent-work",
+    "label": "real",
+    "note": "captureRequestLog awaits `req.json()` (line 81) and then `responseClone.json()` (line 85) one after the other, each in its own try/catch; the two bodies are separate streams, neither read uses the other's result, and nothing requires an order, so they could be read together with Promise.allSettled."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api-logs/capture-request-log.ts",
+    "line": 65,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The request and response bodies from `.json()` (lines 81, 85) stay `any` and go only to the generic maskSensitiveFields and to recordApiLog's `unknown` parameters for logging; no declared shape is claimed for them. `req.method as (typeof HTTP_MUTATION_METHODS)[number]` (line 65) exists only as the argument of `includes`, which is itself the runtime check, and the cast value is not kept."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api/fraud/utils.ts",
+    "line": 14,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "GetIdentityFieldsForFraudEventInput (line 14, and CreateEventHashInput at line 4) is one object type with `type` beside optional customerId, sourceProgramId and metadata, yet getIdentityFieldsForFraudEvent shows each fraud type needs a particular one: it throws at lines 85 and 99 when customerId or sourceProgramId is missing for its types and reads metadata.duplicatePartnerId for partnerDuplicateAccount. Only that switch knows the valid combinations; the type is not a union per fraud type."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api/scrape-creators/client.ts",
+    "line": 49,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The file has no try/catch. `onError` (lines 49-51) is a better-fetch hook that logs the failure; the client is not in throw mode, so each call still returns `{ data, error }` to its caller, who can tell the failure from a success. The log is in addition to the error, not instead of it."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api/scrape-creators/client.ts",
+    "line": 14,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "The only assertion is the `!` on `process.env.SCRAPECREATORS_API_KEY` (line 14). An environment variable is data read from outside the program, which excludeIf takes out of this rule."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api/scrape-creators/client.ts",
+    "line": 14,
+    "rule": "typescript/types/validate-external-data",
+    "label": "real",
+    "note": "`process.env.SCRAPECREATORS_API_KEY!` (line 14) turns an environment variable from `string | undefined` into `string` for the x-api-key header with no runtime check that it is set. The API responses themselves are checked: both routes declare Zod `output` schemas (lines 28, 42)."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/api/scrape-creators/get-social-profile.ts",
+    "line": 64,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "getSocialProfile's arguments are the `platform` and `handle` strings, which it does not change. `data.avatar.image.sources.sort(...)` (line 64) sorts in place an array inside the response object this function fetched itself, and the `socialProfile.x = ...` assignments (lines 68-101) fill a local it created; neither is an argument."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/firstpromoter/update-stripe-customers.ts",
+    "line": 119,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "Nothing here is cast or assigned from `any`: `stripe.customers.search` (line 119) returns the Stripe SDK's own typed result, `stripeCustomer: Stripe.Customer` (line 139) is assigned from that, `process.env.VERCEL_ENV` (line 14) is only tested for truthiness, and `workspace.stripeConnectId!` (line 125) is a value from the program's own database that line 39 already checked."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/integrations/google-ads/upload-conversion.ts",
+    "line": 44,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "debatable",
+    "note": "The catches at lines 83 and 215 rethrow, and the one at line 229 logs and returns `status: \"failed\"`, which callers can tell from `uploaded`. Only extractGoogleAdsClickId's bare `catch { return null; }` (line 44) is in doubt: it turns any failure of getSearchParams into the same null that means the URL carries no click id, so callers skip silently; but the only thing that can throw there is `new URL` on a malformed click URL, which can be read as recovering from one expected error."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/integrations/hubspot/ui/settings.tsx",
+    "line": 25,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "debatable",
+    "note": "`settings as z.infer<typeof hubSpotSettingsSchema>` (line 25) claims a shape nothing has established for the `Prisma.JsonValue` prop, and is there to make the object spread type-check; but the spread result goes straight into hubSpotSettingsSchema.parse on the same expression, so the claim is checked before anything uses it. The `value as ...` at line 100 is backed by the two option keys listed just above it (lines 87 and 92)."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/integrations/hubspot/ui/settings.tsx",
+    "line": 25,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The `settings` prop is the integration's stored settings, and it is run through hubSpotSettingsSchema.parse (lines 23-26) before use; the `as` on line 25 sits inside that parse call. The other cast (line 100) is on a value from the component's own CardSelector, not on outside data."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/stripe/create-stripe-recipient-account.ts",
+    "line": 16,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The only outside data is the Stripe response read through stripeV2Fetch (line 16), a better-fetch client whose schema declares createRecipientAccountOutputSchema as the output of POST /v2/core/accounts, so `data` is parsed by that schema; the file has no cast and no `any`."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/submitted-leads/mark-submitted-lead-closed-won.ts",
+    "line": 46,
+    "rule": "typescript/async/concurrent-independent-work",
+    "label": "false",
+    "note": "The two awaits are writes that must stay in order: trackSale (line 32) validates the customer and its lead event, throws DubApiError when they are missing, and itself updates the same customer row, and prisma.customer.update (line 46) stores stripeCustomerId only once the sale has been recorded; run together, the customer would be changed even when the sale is rejected."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/submitted-leads/mark-submitted-lead-qualified.ts",
+    "line": 39,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The file has no try/catch and no `.catch`, so no caught error is discarded: every rejection from prisma, recordFakeClick and trackLead reaches the caller. The console.error and bare return at lines 38-43 report a missing partner link, a condition the function found itself, not an error it caught."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/swr/use-api-mutation.ts",
+    "line": 60,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The fetch at line 60 has no signal, but it runs in a React hook (useState, useCallback, sonner toasts) and requests `${endpoint}?workspaceId=...`, where callers pass relative paths such as `/api/campaigns` and `/api/bounties/${id}`: a request from browser code to the app's own API, which the rule excludes."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/swr/use-scim.ts",
+    "line": 23,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`data as { directories: Directory[] }` (line 23) drops the `undefined` that useSWR returns until the request resolves, or for good when the workspace id is missing or the request fails, and nothing checks it; the claim is about SWR's loading state, not about the shape of the response, so the outside-data exclusion does not cover it. The `data!` at line 24 is fine: `configured` is true only when data.directories is non-empty."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/swr/use-tags.ts",
+    "line": 28,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`as Record<string, any>` (line 28) exists to get an object with a boolean `includeLinksCount` and a `query` whose fields are optional and include numbers (page, pageSize) and a string array (ids) past URLSearchParams, which takes Record<string, string>; it makes that type error go away instead of converting the values, and an explicitly undefined query field would be sent as the text \"undefined\"."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/swr/use-tags.ts",
+    "line": 21,
+    "rule": "typescript/types/validate-external-data",
+    "label": "real",
+    "note": "`useSWR<TagProps[]>(..., fetcher)` (lines 21-30) types the /api/tags response as TagProps[] with no runtime check: @dub/utils' fetcher is `fetcher<JSON = any>` and returns `res.json()` as is, so an `any` fetch response is handed to callers as `tags: TagProps[] | undefined`."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/tinybird/delete-customer-events.ts",
+    "line": 28,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "debatable",
+    "note": "`response.json().catch(() => null)` (line 28) turns any failure to read or parse the body into null, and on a 2xx response the function then logs success and returns that null. But the outcome of the delete is carried by `response.ok`, which still throws at lines 30-34, the payload is only used in that error message, and the one caller (line 60) ignores the return value, so the catch can also be read as tolerating a non-JSON body."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/lib/webhook/qstash.ts",
+    "line": 15,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "WebhookEnqueueResult (lines 15-20) is one object with an `ok: boolean` flag and optional `messageId` and `error`, although sendWebhooks only ever builds two shapes: ok true with messageId (lines 47-51) and ok false with error (lines 54-58); the type also allows ok true with an error or ok false with a messageId."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/scripts/misc/restore-program-enrollments.ts",
+    "line": 141,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "real",
+    "note": "`await recordLink(restoredLinks)` (line 141) is a tb.buildIngestEndpoint POST to Tinybird through the @chronark/zod-bird client, which is built with only a token and base URL and passes no signal or timeout. The Stripe promotionCodes.list and update calls (lines 187, 205) are covered by the Stripe SDK's 80-second default, and the rest are Prisma queries."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/analytics/analytics-provider.tsx",
+    "line": 116,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "All three assertions are on values read from the URL, which is data from outside the program: `useParams() as { dashboardId?: string; programSlug?: string }` (line 116) types the route parameters, and the `searchParams.get(...) as AnalyticsSaleUnit` / `as AnalyticsView` casts (lines 133-135, 149) are each followed on the next line by an `includes` check against the allowed values before the value is used. There is no `!`."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/analytics/bar-list.tsx",
+    "line": 61,
+    "rule": "typescript/types/derive-dont-restate",
+    "label": "real",
+    "note": "The item type of `allData` (lines 61-68) repeats by hand the six fields of the `data` item type just above it (lines 52-60), and LineItem's props (lines 307-327) spell out again icon, title, value and href from that item and tab, unit, setShowModal, barBackground, hoverBackground, the three filter class props and limit from BarList's props, instead of one named type and `Pick`s of it."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/analytics/bar-list.tsx",
+    "line": 74,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "debatable",
+    "note": "BarList's props (lines 49-83) are one object of optionals in which `limit` (line 74) doubles as the mode: with it, `allData` is ignored; without it, `selectedFilterValues` and `onToggleFilter` are; the card's filter buttons need `onApplyFilterValues` and `onClearFilter` together (lines 177-179); and a row's `href` only works when it has no filter callbacks (line 432). Only the component knows these combinations, but they are display options where every combination renders and unused props are ignored, not states where a wrong combination is invalid."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/analytics/utils.ts",
+    "line": 78,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "The only assertions, `d[selectedTab] as number | undefined` and `d.saleAmount as number | undefined` (lines 78-79), are on rows of the analytics API response that useSWR fetched (line 52), which is data read from outside the program and so excluded; there is no `!`."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/analytics/utils.ts",
+    "line": 9,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "AnalyticsFilterResult (lines 9-14) pairs a nullable `data` with a `loading: boolean` flag, but the hook only ever returns data null with loading true, or data set with loading false (`loading: !data || isLoading`, line 81); the type also allows data null with loading false and rows with loading true, instead of one member per state."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/application-analytics.tsx",
+    "line": 14,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The only request is the `fetch(\"/api/track/application\")` on line 14 of a \"use client\" file: browser code calling the app's own API route, which excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/domains/add-edit-domain-form.tsx",
+    "line": 230,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "Both fetches, the debounced `/api/domains/.../validate` check (line 230) and the POST/PATCH to `/api/domains` on submit (line 316), run in a form component's handlers and call the app's own API by relative path, which excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/domains/register-domain-form.tsx",
+    "line": 54,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The fetches at lines 54 (`/api/domains/search-availability`) and 89 (`/api/domains/client/register` or `/saved`) are relative calls from a form component's handlers to the app's own API, which excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/links/short-link-input.tsx",
+    "line": 93,
+    "rule": "react/state/no-props-copied-into-state",
+    "label": "false",
+    "note": "`domain` and `_key` are read straight from props and changed through onChange. lockKey (line 93) is a lock the user opens with the Edit button, only seeded from whether existingLinkProps was passed, and generatedKeys (line 147) is a growing list of AI suggestions seeded with the current key; neither is a copy meant to follow a prop."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/links/short-link-input.tsx",
+    "line": 503,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`useParams() as { link: string | string[] }` (line 503) claims the route always has a `link` param, but nothing establishes that: line 507's `!link` is there because DomainCombobox also renders in modals and onboarding pages whose route has no such param, so the cast removes an `undefined` the code itself expects."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/modals/import-csv-modal/field-mapping.tsx",
+    "line": 39,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`entry as string[]` (line 39) is on the model's streamed mapping, outside data that excludeIf covers, and the includes checks on lines 41-42 run before the pair is used; `field as keyof typeof mappableFields` (line 44) follows that Object.keys(mappableFields).includes(field) check, line 57 casts the keys of a constant object, and `truncate(e, 32) as string` (line 113) holds because truncate returns null only for a null or undefined input and the values are strings that passed filter(Boolean)."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/modals/import-rebrandly-modal.tsx",
+    "line": 51,
+    "rule": "typescript/types/validate-external-data",
+    "label": "real",
+    "note": "`useSWRImmutable<{ domains: ImportedDomainCountProps[] | null; tagsCount: number | null }>(..., fetcher)` (lines 51-54) gives the JSON response of the import/rebrandly endpoint a declared type with no runtime check; the component then maps over domains, formats `links` as a number, and posts the selected rows back."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/modals/reject-partner-application-modal.tsx",
+    "line": 80,
+    "rule": "typescript/types/derive-dont-restate",
+    "label": "real",
+    "note": "The union `\"instant\" | \"standard\" | \"never\"` is written out by hand at lines 80, 88 and 270 although it is the `value` set of REAPPLICATION_TIMEFRAME_OPTIONS (line 45), which line 51 already derives as `(typeof REAPPLICATION_TIMEFRAME_OPTIONS)[number][\"value\"]`; the hook's parameter type (lines 378-385) likewise restates three fields of RejectPartnerApplicationModalProps."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/modals/remove-saml-modal.tsx",
+    "line": 48,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The only request is the DELETE `fetch(`/api/workspaces/${id}/saml?...`)` on line 48, made from the modal's submit handler to the app's own API, which excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/partners/groups/design/application-form/fields/image-upload-field.tsx",
+    "line": 27,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "real",
+    "note": "FileInput (lines 27-32) is one interface with an `uploading` flag and optional `file` and `url`, though an entry is either uploading (file, no url) or uploaded (url); the readers carry the pairing themselves with `f.url && !f.uploading` and `f.url!` (lines 86-87, 115) and a render that falls through to null for an entry with neither (lines 257-267)."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/support/chat-bubble.tsx",
+    "line": 23,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The empty `catch {}` (line 23) guards only `localStorage.removeItem` (line 22), which throws only when the browser blocks storage; in that case no chat history was stored to clear, so resetting the chat on line 25 is the full result and no failure is passed off as success."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "apps/web/ui/workspaces/create-workspace-form.tsx",
+    "line": 55,
+    "rule": "typescript/types/validate-external-data",
+    "label": "real",
+    "note": "The check-favicon response is read with `response.json()` (line 51) and its `any` `data.url` goes straight into `setValue(\"logo\", data.url)` (line 55), the form's `logo?: string` field that is rendered as the image source and posted to /api/workspaces; only `data.exists` is tested for truthiness. The error body on lines 90-91 is likewise read as `any` and its message passed to setError."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/email/src/templates/links-limit.tsx",
+    "line": 32,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The template reads nothing from outside the program: `email` and `workspace` are props its callers pass in, so appliesTo does not cover it. The cast on line 32 narrows that `Partial<WorkspaceProps>` prop, not a parsed body, response, file or environment variable."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/stripe-app/src/utils/secrets.ts",
+    "line": 36,
+    "rule": "typescript/async/network-calls-have-timeouts",
+    "label": "false",
+    "note": "The file makes no request of its own: `stripe.apps.secrets.create` (line 20), `.find` (line 36) and `.deleteWhere` (line 60) go through the Stripe SDK client the caller passes in, and the SDK gives every request a default timeout (80 seconds), which excludeIf covers."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/carousel/carousel.tsx",
+    "line": 66,
+    "rule": "react/effects/external-stores-use-sync-external-store",
+    "label": "real",
+    "note": "useCarouselActiveIndex keeps `activeIndex` in useState (line 59) and fills it from Embla's `api.selectedScrollSnap()` in an effect that subscribes with `api.on(\"reInit\"/\"select\", onSelect)` (lines 66-72, never unsubscribed); Carousel does the same for canScrollPrev/canScrollNext (lines 114-115, 155-167). The Embla instance is a store outside React with its own change events, so both are copies into state from an effect's subscription."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/carousel/nav-bar.tsx",
+    "line": 57,
+    "rule": "react/effects/external-stores-use-sync-external-store",
+    "label": "real",
+    "note": "The effect at lines 57-66 subscribes to the Embla carousel instance with api.on(\"select\" / \"reInit\" / \"autoplay:play\" / \"autoplay:stop\") and copies api.selectedScrollSnap() and autoplayPlugin.isPlaying() into the selectedIndex and isPlaying state; the Embla instance is a mutable store outside React with its own subscription, so these values are what useSyncExternalStore is for."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/carousel/nav-bar.tsx",
+    "line": 110,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`(autoplayPlugin?.options.delay ?? AUTOPLAY_DEFAULT_DELAY) as number` (lines 109-110) is then divided by 1000, but the autoplay plugin's `delay` option may also be a function, and Carousel passes a caller's `autoplay` options object through unchanged (carousel.tsx line 103); no `typeof` check establishes that it is a number."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/combobox/index.tsx",
+    "line": 204,
+    "rule": "react/effects/notify-parents-in-handlers",
+    "label": "real",
+    "note": "`useEffect(() => onSearchChange?.(search), [search])` (line 204) calls the parent's callback from an effect that watches the component's own `search` state, instead of in the Command.Input onValueChange handler and the other places that set it."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/combobox/index.tsx",
+    "line": 32,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "false",
+    "note": "ComboboxProps (line 32) ties the shape of `selected` and `setSelected` to the `multiple` flag through conditional types, so a caller cannot pair an array selection with single mode; its other optional props, and those of ComboboxOption (line 22), are independent options that are each valid alone."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/date-picker/date-range-picker.tsx",
+    "line": 148,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`as string[]` (line 148) follows `.filter((preset) => preset.shortcut)` on the line above, which has already removed every preset without a shortcut; the cast only states what the filter established and TypeScript cannot infer, and the `?? []` after it covers the case of no presets."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/file-upload.tsx",
+    "line": 260,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`e.target?.result as string` (line 260) runs in the reader's onload handler for the `reader.readAsDataURL(fileToUse)` call on the next line; a FileReader that loaded through readAsDataURL always holds a string result, so the cast picks the branch of `string | ArrayBuffer | null` that the surrounding code has fixed."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/file-upload.tsx",
+    "line": 260,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The chosen file's size and MIME type are checked at runtime (lines 216-235). The only cast, `e.target?.result as string` (line 260), says nothing about the file's contents: whether a FileReader result is a string or an ArrayBuffer depends on the read method, readAsDataURL here, and the data URL is handed to onChange as an opaque string."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/shimmer-dots.tsx",
+    "line": 108,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The file has no try/catch, promise rejection handler or error callback, so no error is caught. The console.error calls (lines 86-114) report WebGL status checks, such as a failed shader compile at line 108, which are not caught errors."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/table/table.tsx",
+    "line": 114,
+    "rule": "react/effects/event-logic-in-handlers",
+    "label": "real",
+    "note": "The user's click on a row checkbox or on \"Select all\" only sets `rowSelection` (row.toggleSelected and table.setRowSelection end in `onRowSelectionChange: setRowSelection`, line 277), and the effect at lines 114-116 watches that state to call props.onRowSelectionChange; the effect at lines 128-130 does the same with columnVisibility and props.onColumnVisibilityChange. Both callbacks run because of a user action but from an effect, not from the handler."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/table/table.tsx",
+    "line": 359,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`cell.column.columnDef.meta as any` (lines 359, 712) and `header.column.columnDef.meta as any` (line 609) switch off checking to read `disableTruncate` and `headerTooltip`, fields the column meta type does not declare; the casts only silence the type error. `memo(...) as <T>(props: ResizableTableRowProps<T>) => JSX.Element` (line 431) is likewise unchecked, to restore the generic that memo drops."
+  },
+  {
+    "repo": "dubinc/dub",
+    "file": "packages/ui/src/table/use-table-pagination.tsx",
+    "line": 25,
+    "rule": "react/effects/event-logic-in-handlers",
+    "label": "real",
+    "note": "The hook returns `setPagination` for the table's Previous/Next buttons to call, and the effect at lines 25-27 watches the `pagination` state to call onPageChange; the page change the user asked for is reported from an effect rather than from the setter the handler calls. The effect also fires on mount and when the `page` prop is copied in at line 18."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/element/src/image.ts",
+    "line": 96,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`as InitializedExcalidrawImageElement[]` (line 96) follows a filter on the isInitializedImageElement type guard, which establishes it; `fileId as string` (line 50) widens a branded string to its base type, and `[] as Promise<any>[]` (line 79) only gives the empty reduce seed its element type."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+    "line": 683,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`uiAppState as AppState` (line 683) hands command predicates a UIAppState, which is AppState with scrollX, scrollY, zoom, cursorButton and other fields omitted, as if it were the full AppState, so the cast claims fields the object does not have. `action.label as unknown as TranslationKeys` (lines 267, 270) and `action.name as ShortcutName` (lines 297, 392) are also unchecked."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/PasteChartDialog.tsx",
+    "line": 72,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`previewRef.current!` (lines 72, 134) is read inside useLayoutEffect in components that always render `<div ref={previewRef}>` (lines 110, 168), so the ref is attached by the time the effect runs. `[\"bar\", \"line\", \"radar\"] as const` (line 246) is out of scope."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/PublishLibrary.tsx",
+    "line": 243,
+    "rule": "react/state/no-props-copied-into-state",
+    "label": "real",
+    "note": "`useState<LibraryItems>(libraryItems.slice())` (lines 243-245) copies the `libraryItems` prop into the clonedLibItems state, which the form renders and submits; the prop is not named as a starting value, and the effect at lines 247-249 has to copy it again whenever the parent passes a new array, dropping the item errors set at line 273."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/SearchMenu.tsx",
+    "line": 169,
+    "rule": "react/effects/notify-parents-in-handlers",
+    "label": "debatable",
+    "note": "The effect at lines 169-192 watches focusIndex and pushes the focused match into the editor's state with setAppState, although every change to focusIndex inside this component is made in a handler (goToNextItem, goToPreviousItem, onItemClick, the search callback at line 362) that could call setAppState itself. But SearchMenu takes no props: setAppState comes from the useExcalidrawSetAppState context hook, not a callback prop, and focusIndex is the exported searchItemInFocusAtom that App also resets, so whether this is the component telling its parent about its own state is open."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/TTDDialog/useTTDChatStorage.ts",
+    "line": 79,
+    "rule": "react/effects/fetches-ignore-stale-responses",
+    "label": "false",
+    "note": "The mount-only effect (lines 78-81) calls loadChats, which awaits persistenceAdapter.loadChats() (line 58), a storage adapter the host supplies rather than a network request made here; the effect has no inputs that can change, and the result goes into shared jotai atoms (savedChatsAtom, chatsLoadedAtom), not state of the unmounted component. The other effect (line 146) only saves."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/canvases/InteractiveCanvas.tsx",
+    "line": 302,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`prevProps.appState as AppState` and `nextProps.appState as AppState` (lines 302-303) widen a prop declared as InteractiveCanvasAppState to the whole AppState so it fits getRelevantAppStateProps' parameter; only the comment at line 300 and the caller in App.tsx say the whole state is passed, nothing in the types does. The `!`s at lines 115 and 175 are fine: the map entry is set just above, and rendererParams.current is assigned at line 142 before the animation starts."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/canvases/StaticCanvas.tsx",
+    "line": 128,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`prevProps.appState as AppState` and `nextProps.appState as AppState` (lines 128-129) widen a prop declared as StaticCanvasAppState (line 29) to the whole AppState so it fits getRelevantAppStateProps' parameter; the comment at line 126 says the whole AppState is passed in, but that is the caller's doing in App.tsx and nothing in this file's types establishes it."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/components/hyperlink/Hyperlink.tsx",
+    "line": 182,
+    "rule": "react/effects/event-logic-in-handlers",
+    "label": "debatable",
+    "note": "The useLayoutEffect at lines 182-186 calls handleSubmit from its cleanup, so closing the popup by clicking elsewhere commits the typed link (scene.mutateElement, the toasts, trackEvent) from an effect rather than from the handler that closed it, and it also fires whenever handleSubmit's dependencies change. But it is an unmount flush, not an effect that watches state a handler set, and the handlers that close the popup live in App, so reviewers could split. The effects at lines 188 and 198 select the input and subscribe to pointermove, which is what effects are for."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/data/blob.ts",
+    "line": 458,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`(dataTransferItem as any).getAsFileSystemHandle()` (line 458) casts to `any` to call a method the DOM types lack, which hides that `items?.[0]` (line 455) may be undefined and lets the result be declared `FileSystemFileHandle | null` (line 457) although the method can also return a directory handle; `(file as any)[normalizedFileSymbol]` (lines 522, 540) uses `any` the same way to get past a type error. The brand casts (`as FileId`, `as DataURL`) and `reader.result as string` after readAsText restate what the call just before them produced."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/data/encode.ts",
+    "line": 111,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "The catch at line 111 logs a failed deflate and encode then returns the text uncompressed with `compressed: false` (lines 118-119), the fallback its parameter comment documents (line 104); the result is a correct encoding that says truthfully what it is, not a stand-in for a failed one. The catch at line 405 logs and rethrows."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/data/encode.ts",
+    "line": 87,
+    "rule": "typescript/types/unrepresentable-invalid-states",
+    "label": "false",
+    "note": "EncodedData (line 87) has one encoding and a `compressed` flag that only says how to read `encoded`, and FileEncodingInfo (line 150) has independent version, compression and encryption fields; every combination of their fields is valid, and no field exists only in some state."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/data/library.ts",
+    "line": 733,
+    "rule": "react/effects/fetches-ignore-stale-responses",
+    "label": "real",
+    "note": "The effect in useHandleLibrary that starts at line 710 fetches a library from a URL (`await fetch(libraryUrl)`, line 733) and passes the result to excalidrawAPI.updateLibrary and updateScene, but its cleanup (lines 923-925) only removes the hashchange listener: there is no AbortController or ignore flag, so a response that arrives after excalidrawAPI changed or the hook unmounted is still applied, and the adapter load's `.finally` (line 917) can set isLibraryLoadedRef back to true after a newer run reset it."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/data/library.ts",
+    "line": 374,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "`libraryItems = libraryItems(this.currLibraryItems)` (line 374) and `libraryUrl = decodeURIComponent(libraryUrl)` (line 727) rebind a parameter and change nothing the caller holds; the `.sort()` at line 602 sorts the array `.map` just made, `nextLibraryItemsMap.delete` (line 620) acts on a map built inside the function, and mergeLibraryItems and distributeLibraryItemsOnSquareGrid build new arrays."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/wysiwyg/textWysiwyg.tsx",
+    "line": 638,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "The bare `catch` at line 638 drops whatever parseClipboard or the text insertion threw, logs a fixed warning without the error, and falls through to the plain-text branch; since the default paste was already prevented at line 611 and that branch only resizes the editor, the paste does nothing and the user is not told. The `catch { return null }` at line 187 is fine: null is that function's could-not-measure result, which the caller at line 576 turns into offset 0."
+  },
+  {
+    "repo": "excalidraw/excalidraw",
+    "file": "packages/excalidraw/wysiwyg/textWysiwyg.tsx",
+    "line": 616,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The paste handler reads the clipboard through parseDataTransferEvent and parseClipboard (lines 613-616), which return typed values; this file neither casts clipboard data nor assigns it from `any`, and the text item it uses (line 645) is a string as the DOM returns it. The `as` casts in the file (lines 329-402, 464, 870, 953) are on scene elements and event targets, not outside data."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/adapter/cloudflare-pages/handler.ts",
+    "line": 116,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`c.env as { ASSETS: FetcherLike }` (line 116) claims the bindings hold an ASSETS fetcher, but serveStatic returns a plain MiddlewareHandler whose env is unconstrained and nothing checks that ASSETS is there before `env.ASSETS.fetch` (line 117); the cast is what lets the call type-check. ASSETS is a platform handle rather than data such as a body or a response, so the exclusion does not cover it."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/adapter/cloudflare-pages/handler.ts",
+    "line": 116,
+    "rule": "typescript/types/validate-external-data",
+    "label": "debatable",
+    "note": "`c.env as { ASSETS: FetcherLike }` (line 116) gives the runtime's environment object a type with no check, and the rule names environment variables; but ASSETS is the service binding Cloudflare Pages always injects (EventContext declares it at line 20), a handle with a fetch method rather than data that could be malformed, so whether it is outside data the rule covers is open. The request and params are passed on with the platform's own types."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/client/client.ts",
+    "line": 249,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "`as UnionToIntersection<Client<T, Prefix>>` (line 249) types a Proxy that TypeScript cannot describe, and the callback above it implements every member that type can have: any property path, then `$url`, `$path`, `$ws` or a `$method` that fetches. `lastParts[0] as string` (line 180) restates the element type of a `string[]`, since the project does not enable noUncheckedIndexedAccess."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/helper/adapter/index.ts",
+    "line": 36,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "The fastly and other handlers return `({}) as T` (lines 36-37), claiming an empty object is the caller's `T extends Record<string, unknown>` although nothing gives it T's keys; this is not outside data. The `global?.process?.env as T` (line 21) and `Deno.env.toObject() as T` (line 32) casts are on environment variables, which excludeIf covers, and `runtimeKey as Runtime` (line 63) only restores the key type of knownUserAgents."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/helper/css/common.ts",
+    "line": 173,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "In buildStyleString, `(value as CssClassName)[CLASS_NAME].startsWith(...)` (line 173, and the casts that follow it in the same branch) claims CssClassName after only strings, numbers, booleans and nullish values were ruled out, while CssVariableType still admits a Promise, which the function never checks for. `['view-transition-name:', ''] as any` (line 319) and the `as any` at line 310 also pass plain arrays as TemplateStringsArray only to quiet the type error."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/helper/proxy/index.ts",
+    "line": 111,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "real",
+    "note": "preprocessRequestInit builds a new Headers and then assigns it onto its parameter (`requestInit.headers = headers`, line 111) before returning the same object; nothing in its name says it changes its argument, and returning `{ ...requestInit, headers }` would do. Its one caller (line 170) passes a rest object it does not reuse, so no harm shows today, but the function itself mutates what it was given."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/helper/proxy/index.ts",
+    "line": 170,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`requestInit as RequestInit` (line 170) claims the rest of ProxyRequestInit is a RequestInit, but its `headers` may be a `Record<string, string | undefined>`, which is not a HeadersInit; nothing before the cast rules that out, and preprocessRequestInit (lines 103-110) exists precisely to handle the undefined values the cast says cannot be there."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/helper/proxy/index.ts",
+    "line": 174,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The response from `(customFetch || fetch)(req)` (line 174) is never parsed or given a declared type: its body is passed through as a stream, and its headers stay `Headers` and `string | null`, with the Connection values checked against ALLOWED_TOKEN_PATTERN. The only cast, `requestInit as RequestInit` (line 170), is on the caller's own options, not on outside data."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/jsx/dom/css.ts",
+    "line": 192,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "debatable",
+    "note": "newCssClassNameObject assigns `cssClassName.toString = cssObject.toString` on its parameter (line 192) and returns the same object, under a name that suggests a new object rather than a change to the one passed in. But it is a private step of this factory, and both callers (lines 197, 214) hand it the object cssCommon or viewTransitionCommon has just built and that nothing else holds, so whether its caller 'does not expect the change' is open."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/jsx/dom/render.ts",
+    "line": 773,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "updateSync wraps `build(context, node, undefined)` in `catch { return }` (lines 771-775) with no check on what was caught. build throws the cancelBuild signal after an error boundary has rendered its fallback, but it also rethrows the component's own error when no boundary exists (`throw e`, line 713), and that error is dropped here: the update is abandoned and update() still resolves its promise with the node. The catches at lines 243 and 265 are fine, since they rethrow everything but InvalidCharacterError."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/jsx/intrinsic-element/components.ts",
+    "line": 130,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`title` returns `new JSXNode(...) as unknown as HtmlEscapedString` (lines 126-130), a double cast that calls a JSXNode object an escaped string only so the FC return type accepts it; newJSXNode does the same with `as any` (line 181). `props.action[PERMALINK] as string` (lines 189, 202) also claims a string after checking only that the key exists. The tuple and `tagPrecedence as string` casts (lines 71-78) restate what the undefined check at line 70 established."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/jsx/streaming.ts",
+    "line": 72,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`children.map(serializeBoundaryChild) as HtmlEscapedString[]` (line 72) claims an array of strings although serializeBoundaryChild returns `string | Promise<string>`, and line 94 itself tests each element with `instanceof Promise`, so the code knows the claim can be wrong. `{ [DOM_STASH]: [0, []] } as unknown as NodeObject` (line 64) likewise double-casts a one-key stub to a full NodeObject, and `Boolean as any` (lines 200, 212) silences the filter overload."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/middleware/method-override/index.ts",
+    "line": 144,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "getExecutionCtx (lines 140-148) wraps only the `c.executionCtx` getter, whose one way to fail is its 'This context has no ExecutionContext' throw, and returns undefined for the optional third argument of app.fetch. That is recovery from one specific, expected error with its natural default, not a failure made to look like success."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/middleware/method-override/index.ts",
+    "line": 86,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "The two `method as string` casts (lines 86, 100) are on a field of the parsed request body: `form.get(methodFormName)` from formData() and `params[methodFormName]` from parseBody. That is data read from outside the program, which excludeIf puts out of this rule's scope; the file has no other assertion."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/utils/body.ts",
+    "line": 141,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`request.bodyCache.formData = formDataPromise as unknown as FormData` (line 141) double-casts a Promise into a slot typed FormData, a claim the code knows is untrue since line 132 has to cast the slot back to `FormData | Promise<FormData>` before awaiting it. `(request as Request).arrayBuffer()` (line 137) also calls a possible HonoRequest a Request. These are about the program's own objects, not the shape of the parsed body, so excludeIf does not cover them; `form[key] as (string | File)[]` (line 205) follows an Array.isArray check and is fine."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/utils/cookie.ts",
+    "line": 166,
+    "rule": "typescript/async/concurrent-independent-work",
+    "label": "real",
+    "note": "parseSigned awaits `verifySignature(signature, signedValue, secretKey)` once per cookie inside its for loop (line 166). Each check uses only its own cookie and the shared key imported before the loop, none depends on another's result, and nothing needs them ordered or spaced, so they could run under Promise.all. The awaits in makeSignature (lines 45-46) are a real chain, key then sign."
+  },
+  {
+    "repo": "honojs/hono",
+    "file": "src/utils/cookie.ts",
+    "line": 63,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "false",
+    "note": "verifySignature's `catch { return false }` (lines 63-65) turns a throw from atob on a malformed signature, the expected failure for an untrusted cookie, into `false`, which is this predicate's failure answer rather than a success: parseSigned stores `false` for that key (line 167), which callers tell apart from a verified string value."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/dtos/shared-link.dto.ts",
+    "line": 125,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "mapSharedLink sets `response.album.hasSharedLink` and `response.album.shared` (lines 125-126), but `response` is an object literal built in the function and `response.album` is the fresh DTO mapAlbum returns (line 116), not the `sharedLink` argument or anything it holds; the argument is only read."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/maintenance/maintenance-worker.service.ts",
+    "line": 136,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "The bare catch at lines 136-138 around readFileSync(resourcePaths.web.indexHtml) catches every error, only logs a warning, and leaves `index` as '', which the handler then sends with status 200 (line 157) for every /maintenance page; the warning says SSR is skipped but nothing is. The catches at lines 249 (unauthenticated caller gets the public status), 265 (rethrown as UnauthorizedException) and 318 (reported through setStatus as an error task) do handle their errors."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/maintenance/maintenance-worker.service.ts",
+    "line": 70,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "init() casts the result of systemMetadataRepository.get(SystemMetadataKey.MaintenanceMode) to `MaintenanceModeState & { isMaintenanceMode: true }` (lines 68-70) and reads state.secret on the next line, with nothing checking that the row exists or that maintenance mode is on; the value comes through the program's own repository, not from outside. `{ maintenanceMode: true } as ServerConfigDto` (lines 112-114) likewise casts a one-field object to the full DTO to get past the missing fields."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/repositories/database.repository.ts",
+    "line": 471,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "The only assertion is `return res as R` (line 471) in withLock: `res` is assigned from `await callback()` inside the lock (line 463), and any failure before or in the callback rejects the awaited acquire, so on the path that reaches the return the code has already put the callback's result in `res`; the compiler just cannot see an assignment made inside a closure."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/auth.service.ts",
+    "line": 400,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "real",
+    "note": "syncProfilePicture wraps the picture download, image generation, user update and old-file delete job in one try and its catch (lines 400-402) only logs a warning for whatever went wrong, so the OAuth callback carries on to createLoginResponse as if the sync had worked. The catch at line 103 is fine: it logs and throws a BadRequestException."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/auth.service.ts",
+    "line": 242,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "false",
+    "note": "The `as string` casts at lines 242-249 are on request headers and query parameters, and `options.key as keyof OAuthProfile` / `roleClaim as keyof OAuthProfile` (lines 636, 641) index the identity provider's profile; both are data read from outside the program, which excludeIf leaves out. `value as T` (line 637) follows the options.isValid(value) check on the same line."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/database-backup.service.ts",
+    "line": 355,
+    "rule": "typescript/async/concurrent-independent-work",
+    "label": "real",
+    "note": "cleanupDatabaseBackups awaits storageRepository.unlink once per loop iteration (lines 354-356) for backup files that have nothing to do with each other; no order or pacing is needed, and deleteBackup in the same file (line 325) runs the same unlinks with Promise.all. The other sequential awaits (dump then rename, restore then migrations then health check) each need the step before."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/metadata.service.ts",
+    "line": 481,
+    "rule": "typescript/async/concurrent-independent-work",
+    "label": "debatable",
+    "note": "handleSidecarWrite awaits getForSidecarWriteJob(id) (line 476) and then getLockedPropertiesForMetadataExtraction(id) (line 481); both take only the job's id and neither uses the other's result, but the second runs only after the `if (!asset) return JobStatus.Failed` guard, so whether it 'depends on' the first is open. Elsewhere the file already uses Promise.all (lines 197, 230, 239, 567), and its other sequential awaits are ordered writes or a first-match search that stops early (lines 430-438)."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/shared-link.service.ts",
+    "line": 113,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "handleError receives `error: unknown` from the catch blocks and reads `(error as PostgresError).constraint_name` (line 113) with no instanceof or shape check before it; the cast is there only so the property access compiles, and a thrown null or undefined would make it throw a TypeError instead."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/storage-template.service.ts",
+    "line": 118,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "onConfigValidate builds an object with only fileCreatedAt, originalPath, type and id and casts it `as StorageAsset` (lines 113-118) to pass it to render, which silences the missing ownerId, checksum, files and other fields rather than establishing them. `.split('.').pop() as string` (line 279) is fine because split always returns at least one element."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/storage-template.service.ts",
+    "line": 118,
+    "rule": "typescript/types/validate-external-data",
+    "label": "false",
+    "note": "The service reads no outside data itself: the template arrives in an already validated config object and assets, users and albums come through the program's own typed repositories. Its two casts are on an object literal written in the code (`as StorageAsset`, line 118) and on the extension split from a stored path (line 279), neither of which gives a type to parsed input."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/services/storage.service.ts",
+    "line": 53,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "`({ mountChecks: {} } as SystemFlags)` (line 53) claims a full Record<StorageFolder, boolean> for an empty object, which the loop below then has to treat as possibly missing every folder. `(error as NodeJS.ErrnoException).code` (line 173) and `error as Error` (line 91) also cast a caught unknown with no check before them."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/utils/config.ts",
+    "line": 126,
+    "rule": "typescript/design/no-argument-mutation",
+    "label": "false",
+    "note": "No function here changes an object it was given. buildConfig assigns config.server.externalDomain (line 126) and pushes to the accepted codec lists (lines 130, 134), but `config` is its own local value, built from cloneDeep(defaults) or the schema's parse output; `set(partialConfig, ...)` (line 57) and `unsetDeep(unknownKeys, ...)` (line 94) also write to locals, and updateConfig only reads newConfig."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/utils/database.ts",
+    "line": 242,
+    "rule": "security/parameterized-queries",
+    "label": "debatable",
+    "note": "withFilePath writes its `type` and `isEdited` arguments into the query text with sql.lit (lines 242-243), and truncatedDate does the same with `size` (line 357), instead of binding them; the rule names a function's argument as a value that must be bound and its exclusion covers only identifiers. But the arguments are typed as an enum, a boolean and 'DAY' | 'MONTH', callers pass constants, and Kysely quotes the literal, so a reviewer could equally read them as values the code chose from a fixed list. Search text, ids and filters elsewhere in the file are bound through the sql tag or the query builder, and sql.ref takes column names from fixed unions."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/utils/misc.ts",
+    "line": 109,
+    "rule": "typescript/errors/no-swallowed-errors",
+    "label": "debatable",
+    "note": "handlePromiseError attaches `.catch((error) => logger.error(...))` (line 109) to any promise and returns void, so every rejection is only logged, which the rule says discards an error. But the helper exists to be the last stop for promises nobody awaits, such as cron ticks and event listeners, where no caller is left to receive a failure and no value is returned that reads as success; reviewers would split on whether logging there counts as handling."
+  },
+  {
+    "repo": "immich-app/immich",
+    "file": "server/src/utils/misc.ts",
+    "line": 211,
+    "rule": "typescript/types/assertions-only-when-proven",
+    "label": "real",
+    "note": "patchOpenAPI casts `document.components.schemas as Record<string, SchemaObject>` (line 211), dropping the ReferenceObject half of the declared union with no check, although the file's own isSchema guard (line 181) exists for that; the loops below then read schema.properties and schema.required on every entry. The casts after typeof/Array.isArray checks (lines 63, 199) and `result as T` in sortKeys (line 173) only restate what the code established."
+  }
+]

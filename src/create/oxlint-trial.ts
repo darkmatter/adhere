@@ -51,12 +51,11 @@ export type TrialDraft = AdhereTrialDraft | OxlintTrialDraft;
 /** What a trial shares with a rerun: exact files, and whether to keep the report. */
 export interface TrialOptions {
   /**
-   * Repo-relative paths from an earlier `TrialRun.selectedFiles`, used
-   * verbatim. A path that is no longer eligible fails the trial rather than
-   * quietly choosing something else.
+   * Exact paths from an earlier `TrialRun.selectedFiles`. Missing code files
+   * fail selection; pruned transcripts are reported as skipped.
    */
   readonly files?: ReadonlyArray<string>;
-  /** Default true. False runs the trial without writing `.adhere/trial/`. */
+  /** Default true. False runs the trial without writing a report. */
   readonly writeReport?: boolean;
 }
 
@@ -93,7 +92,7 @@ export interface TrialRange {
 /** One finding the trial reports: adhere's, or one oxlint diagnostic. */
 export interface TrialFinding {
   readonly rule: string;
-  /** Repo-relative. */
+  /** Relative to the checkout for code, or the private store for transcripts. */
   readonly file: string;
   readonly section?: TrialRange;
   readonly lines?: TrialRange;
@@ -106,7 +105,8 @@ export interface TrialFinding {
 }
 
 export interface TrialPreview {
-  /** Applicable files the root-wide walk found, before the cap. */
+  readonly unit?: "files" | "transcripts";
+  /** Applicable files or kept transcripts, before the cap. */
   readonly eligible: number;
   /** Files this scope will report on: the cap applied, cached files included. */
   readonly selected: number;
@@ -121,11 +121,12 @@ export interface TrialPreview {
 }
 
 export interface TrialRun {
+  readonly unit?: "files" | "transcripts";
   readonly draft: TrialDraft;
   readonly scope: TrialScope;
   /** Identity of the draft, scope, exact files, and inherited runtime settings. */
   readonly revision: string;
-  /** Exact repo-relative paths, sorted, as they were run; pass to `options.files` to rerun. */
+  /** Exact paths relative to the checkout or transcript store; pass to `options.files` to rerun. */
   readonly selectedFiles: ReadonlyArray<string>;
   readonly files: number;
   /** Files this run actually judged (adhere) or linted (oxlint). */
@@ -134,9 +135,12 @@ export interface TrialRun {
   readonly skipped: number;
   readonly waiting: number;
   readonly findings: ReadonlyArray<TrialFinding>;
-  /** Repo-relative. Written only when `writeReport` is true. */
+  /** Repo-relative for code, absolute for private transcript reports. Written only when `writeReport` is true. */
   readonly reportPath: string;
   readonly provider?: string;
+  /** Working directory and relative path for an agent inspecting a private report. */
+  readonly inspectCwd?: string;
+  readonly inspectReportPath?: string;
   /** Factual limits of this run, never a claim that the rule is validated. */
   readonly notes: ReadonlyArray<string>;
 }

@@ -1,4 +1,4 @@
-import { ConfigUnavailable, type ReadState, type RuleId, typeOf } from "#config.ts";
+import { type ReadState, type RuleId, typeOf } from "#config.ts";
 import type { Range } from "#excerpt.ts";
 import { globalRuleSet } from "#rules.ts";
 import { AdhereConfig } from "#services/AdhereConfig.ts";
@@ -29,10 +29,36 @@ export interface TranscriptResult {
   /** Windows the firewall in front of Jev's API refused, each by its lines. */
   readonly blocked: ReadonlyArray<Blocked>;
   readonly findings: ReadonlyArray<Finding>;
+  readonly noRules?: boolean;
 }
 
 /** The name a transcript's findings give in place of a file's path. */
 export const TRANSCRIPT = "transcript";
+
+/** Cut the middle at the same three-byte token estimate that bounds transcript windows. */
+const cut = (text: string, tokens: number): string => {
+  const bytes = new TextEncoder().encode(text);
+  const half = Math.floor((tokens * 3) / 2);
+  if (bytes.length <= half * 2) return text;
+  const decoder = new TextDecoder();
+  return `${decoder.decode(bytes.subarray(0, half))}\n[… ${bytes.length - half * 2} bytes cut …]\n${decoder.decode(bytes.subarray(bytes.length - half))}`;
+};
+
+const asText = (value: unknown): string =>
+  value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value, null, 2);
+
+export const formatPrompt = (prompt: string, every: number): string => cut(prompt, every / 4);
+
+export const formatToolCall = (
+  toolName: string,
+  toolInput: unknown,
+  toolResponse: unknown,
+  every: number,
+): string =>
+  `TOOL CALL ${toolName}: ${cut(asText(toolInput), every / 4)}\nRESULT: ${cut(asText(toolResponse), every / 4)}\n\n`;
+
+export const formatAssistant = (message: string, every: number): string =>
+  `ASSISTANT: ${cut(message, every / 4)}\n\n`;
 
 /** A transcript's lines: none for blank text, and no empty line after a final newline. */
 export const linesOf = (text: string): ReadonlyArray<string> =>
@@ -78,7 +104,7 @@ export const windowsOf = (
 };
 
 /** The whole lines right before line `first`, at most `budget` tokens of them. */
-const earlierOf = (lines: ReadonlyArray<string>, first: number, budget: number): string => {
+export const earlierOf = (lines: ReadonlyArray<string>, first: number, budget: number): string => {
   let start = first - 1;
   let size = 0;
   while (start > 0) {
@@ -116,7 +142,6 @@ export const judgeTranscript = Effect.fn("transcript.judge")(function* (
   prompt?: string,
 ) {
   const config = yield* AdhereConfig;
-  const jev = yield* Jev;
   const path = yield* Path.Path;
   const entries = config.scopedRules ?? globalRuleSet(config.rules, path.resolve());
   const prepared: Readonly<Record<RuleId, PreparedRule>> = Object.fromEntries(
@@ -133,10 +158,16 @@ export const judgeTranscript = Effect.fn("transcript.judge")(function* (
       ]),
   );
   if (Record.isEmptyReadonlyRecord(prepared)) {
-    return yield* ConfigUnavailable.make({
-      message: "No transcript rules to check: a rule is one when it says `type: transcript`.",
-    });
+    return {
+      windows: 0,
+      judged: 0,
+      skipped: 0,
+      blocked: [],
+      findings: [],
+      noRules: true,
+    } satisfies TranscriptResult;
   }
+  const jev = yield* Jev;
   const rules = Record.map(prepared, ({ rule }) => rule);
 
   const judgeWindow = (window: Range) =>

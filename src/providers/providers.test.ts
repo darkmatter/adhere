@@ -2,6 +2,7 @@ import type { Rule } from "#config.ts";
 import { cloudflare } from "#providers/cloudflare.ts";
 import { jev } from "#providers/jev.ts";
 import { openai } from "#providers/openai.ts";
+import { openrouter } from "#providers/openrouter.ts";
 import { ContextOverflow, type Question, RequestFailed } from "#providers/provider.ts";
 import { questionsOf, requestOf } from "#providers/systemOne.ts";
 import { conflictBody, contradictBody, judgeBody, locateBody } from "#services/Jev.ts";
@@ -83,22 +84,44 @@ describe("jev", () => {
 });
 
 describe("saved keys", () => {
-  it("are named by jev and openai built without a key, and asked with the key adhere passes", async () => {
+  it("are named by jev, openai and openrouter built without a key, and asked with the key adhere passes", async () => {
     const toJev = recording(() => Response.json({ answers: {} }));
     const toOpenAI = recording(() => Response.json({ answers: [] }));
+    const toOpenRouter = recording(() => Response.json({ answers: {} }));
     const jevProvider = jev({ fetch: toJev.fetch });
     const openaiProvider = openai({ fetch: toOpenAI.fetch });
-    expect([jevProvider.savedKey, openaiProvider.savedKey]).toEqual(["typesafe", "openai"]);
+    const openrouterProvider = openrouter({
+      model: "google/gemini-decision-2",
+      fetch: toOpenRouter.fetch,
+    });
+    expect([jevProvider.savedKey, openaiProvider.savedKey, openrouterProvider.savedKey]).toEqual([
+      "typesafe",
+      "openai",
+      "openrouter",
+    ]);
     expect(jev({ apiKey: "tsk_own" }).savedKey).toBeUndefined();
     await jevProvider.ask({}, [noul("a")], { apiKey: "tsk_saved", signal });
     await openaiProvider.ask({}, [noul("a")], { apiKey: "sk-saved", signal });
-    expect([...toJev.sent, ...toOpenAI.sent].map(({ authorization }) => authorization)).toEqual([
-      "Bearer tsk_saved",
-      "Bearer sk-saved",
-    ]);
+    await openrouterProvider.ask({}, [noul("a")], { apiKey: "sk-or-saved", signal });
+    expect(
+      [...toJev.sent, ...toOpenAI.sent, ...toOpenRouter.sent].map(
+        ({ authorization }) => authorization,
+      ),
+    ).toEqual(["Bearer tsk_saved", "Bearer sk-saved", "Bearer sk-or-saved"]);
     await expect(jevProvider.ask({}, [noul("a")], { signal })).rejects.toThrow(
       "No TypeSafe AI API key",
     );
+    await expect(openrouterProvider.ask({}, [noul("a")], { signal })).rejects.toThrow(
+      "No OpenRouter API key to ask google/gemini-decision-2 with",
+    );
+  });
+
+  it("are not named by openrouter built with a key, which asks with its own", async () => {
+    const { sent, fetch } = recording(() => Response.json({ answers: {} }));
+    const own = openrouter({ apiKey: "sk-or-own", model: "google/gemini-decision-2", fetch });
+    expect(own.savedKey).toBeUndefined();
+    await own.ask({}, [noul("a")], { apiKey: "sk-or-saved", signal });
+    expect(sent.map(({ authorization }) => authorization)).toEqual(["Bearer sk-or-own"]);
   });
 });
 
@@ -241,6 +264,178 @@ describe("openai", () => {
       inputTokens: 300,
       model: "gpt-6-luna",
     });
+  });
+});
+
+describe("openrouter", () => {
+  const gemini = (fetch: typeof globalThis.fetch) =>
+    openrouter({ apiKey: "sk-or-test", model: "google/gemini-decision-2", fetch });
+
+  /** A model's own 400 as OpenRouter passes it on: in the message of a 400 of its own, as on 2026-12-17. */
+  const refused = (upstream: unknown) =>
+    new Response(
+      JSON.stringify({ error: { message: `HTTP 400: ${JSON.stringify(upstream)}`, code: 400 } }),
+      { status: 400 },
+    );
+
+  it("asks each question under its place, answers a choice of one option unasked, and puts each answer back under its id, a refusal left unanswered", async () => {
+    const questions: ReadonlyArray<Question> = [
+      {
+        id: "typescript/named-ports",
+        type: "noul",
+        question: "Does `code` break `rule`?",
+        fields: { rule: "Ports must be named." },
+        yes: "it breaks it",
+        no: "it follows it",
+      },
+      {
+        id: "start:typescript/named-ports:1",
+        type: "choice",
+        question: "Where?",
+        fields: {},
+        options: { "1": "const port = 3000;", "3": "listen(port);" },
+      },
+      {
+        id: "end:typescript/named-ports:2",
+        type: "choice",
+        question: "Where?",
+        fields: {},
+        options: { "7": "x" },
+      },
+      noul("appliesTo:typescript/named-ports:0"),
+    ];
+    const { sent, fetch } = recording(() =>
+      Response.json({
+        id: "gen-dec-1797527043-AtO8yGNa2jzZ6jaQixsK",
+        provider: "Google",
+        model: "google/gemini-decision-2-20261215",
+        answers: {
+          q0: { type: "noul", noul: 0.91, confidence: 0.91 },
+          q1: {
+            type: "choice",
+            choice: "3",
+            probabilities: { "1": 0.02, "3": 0.98 },
+            confidence: 0.97,
+          },
+          q2: { type: "refusal" },
+        },
+        usage: { input_tokens: 215, output_tokens: 0, cost: 0.0000215, is_byok: false },
+      }),
+    );
+    const answered = await gemini(fetch).ask({ code: { "1": "x" } }, questions, { signal });
+    expect(sent.map(({ url, authorization }) => [url, authorization])).toEqual([
+      ["https://openrouter.ai/api/v1/decisions", "Bearer sk-or-test"],
+    ]);
+    expect(sent[0]?.body).toEqual({
+      model: "google/gemini-decision-2",
+      state: { code: { "1": "x" } },
+      questions: {
+        q0: {
+          type: "noul",
+          instructions: { question: "Does `code` break `rule`?", rule: "Ports must be named." },
+          criteria: { true: "it breaks it", false: "it follows it" },
+        },
+        q1: {
+          type: "choice",
+          instructions: "Where?",
+          criteria: { "1": "const port = 3000;", "3": "listen(port);" },
+        },
+        q2: { type: "noul", instructions: "Is appliesTo:typescript/named-ports:0 so?" },
+      },
+    });
+    expect(answered).toEqual({
+      answers: {
+        "end:typescript/named-ports:2": "7",
+        "typescript/named-ports": 0.91,
+        "start:typescript/named-ports:1": "3",
+      },
+      inputTokens: 215,
+      model: "google/gemini-decision-2-20261215",
+    });
+  });
+
+  it("asks 1,000 questions to a request, as many as Gemini Decision takes, and puts each answer back under its id", async () => {
+    // Each answer is its question's number over 10,000, so one put back under another id shows.
+    const { sent, fetch } = recording((body) =>
+      Response.json({
+        answers: Object.fromEntries(
+          Object.entries(body.questions as Record<string, { instructions: string }>).map(
+            ([key, { instructions }]) => [
+              key,
+              { type: "noul", noul: Number(instructions.replace(/\D/g, "")) / 10_000 },
+            ],
+          ),
+        ),
+        usage: { input_tokens: 100, output_tokens: 0 },
+      }),
+    );
+    const answered = await gemini(fetch).ask(
+      {},
+      Array.from({ length: 1_001 }, (_, index) => noul(`rule/${index}`)),
+      { signal },
+    );
+    expect(sent.map(({ body }) => Object.keys(body.questions as object).length)).toEqual([
+      1_000, 1,
+    ]);
+    expect(Object.keys(sent[1]?.body.questions as object)).toEqual(["q0"]);
+    expect(Object.keys(answered.answers)).toHaveLength(1_001);
+    expect(answered.answers["rule/999"]).toBe(0.0999);
+    expect(answered.answers["rule/1000"]).toBe(0.1);
+    expect(answered.inputTokens).toBe(200);
+  });
+
+  it("skips as over its context a request Gemini Decision 2 or Decider v1.3 refuses as too long", async () => {
+    const tooLong = [
+      {
+        error: {
+          message: "The input token count exceeds the maximum number of tokens allowed (262144).",
+          code: "invalid_request",
+        },
+      },
+      {
+        error: {
+          message:
+            "Decision question requires 2115820 tokens with context, exceeding maximum context length (262144)",
+          type: "invalid_request",
+          code: "400",
+        },
+      },
+    ];
+    for (const upstream of tooLong) {
+      const { fetch } = recording(() => refused(upstream));
+      await expect(gemini(fetch).ask({}, [noul("a")], { signal })).rejects.toBeInstanceOf(
+        ContextOverflow,
+      );
+    }
+  });
+
+  it("throws any other failure as a RequestFailed with its status: a wrong key's 401, and a 400 that is not for the context", async () => {
+    const wrongKey = recording(
+      () => new Response('{"error":{"message":"User not found.","code":401}}', { status: 401 }),
+    );
+    const failed = await gemini(wrongKey.fetch)
+      .ask({}, [noul("a")], { signal })
+      .catch((cause: unknown) => cause);
+    expect(failed).toBeInstanceOf(RequestFailed);
+    expect(failed).toMatchObject({
+      status: 401,
+      message: 'OpenRouter answered HTTP 401: {"error":{"message":"User not found.","code":401}}',
+    });
+
+    // What Gemini Decision 2 answered to 1,024 questions in one request.
+    const tooMany = recording(() =>
+      refused({
+        error: {
+          message: "* CreateDecisionRequest.questions: must have between 1 and 1000 questions\n",
+          code: "invalid_request",
+        },
+      }),
+    );
+    const refusal = await gemini(tooMany.fetch)
+      .ask({}, [noul("a")], { signal })
+      .catch((cause: unknown) => cause);
+    expect(refusal).toBeInstanceOf(RequestFailed);
+    expect(refusal).toMatchObject({ status: 400 });
   });
 });
 

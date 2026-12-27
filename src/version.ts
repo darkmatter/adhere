@@ -9,7 +9,7 @@ import packageJson from "../package.json";
 declare const ADHERE_BUILD: string;
 
 /** Read off `globalThis`, as in `presets.ts`, for Vitest on Node and for Bun's types left out. */
-const isStandaloneExecutable =
+export const isStandaloneExecutable =
   (globalThis as { readonly Bun?: { readonly isStandaloneExecutable?: boolean } }).Bun
     ?.isStandaloneExecutable === true;
 

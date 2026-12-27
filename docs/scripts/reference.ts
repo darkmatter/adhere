@@ -2,7 +2,7 @@
 // the commands page from the CLI's help data, and the config page from the
 // config schema's description annotations. Run before `astro dev` and `astro build`.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { Option, Schema, SchemaAST, SchemaRepresentation } from "effect";
+import { Codegen, Option, Schema, SchemaAST } from "effect";
 import { cli } from "../../src/cli.ts";
 import { AdhereConfig, Rule } from "../../src/config.ts";
 
@@ -98,6 +98,20 @@ const commands = [
   "",
 ].join("\n");
 
+/** A schema's type as TypeScript writes it, naming the types it refers to. */
+const typeTextOf = (schema: Schema.Top) => {
+  const { representation, references } = Schema.toRepresentation(schema);
+  const module = new Codegen.Module();
+  const key = module.addSchemas({ Key: representation }, { references, typeOnly: true }).get("Key");
+  const declaration = module.finalize().declarations.find(({ binding }) => binding === key);
+  if (!declaration) throw new Error("Effect printed no type for a config key");
+  return declaration.fragments
+    .join("")
+    .replace(/^export type \w+ = /, "")
+    .replaceAll("readonly ", "")
+    .replaceAll("globalThis.", "");
+};
+
 // The config page reads each key's description and type off the schema, as
 // a config file writes it: `Schema.toEncoded` makes defaulted keys optional.
 const keyList = (fields: Readonly<Record<string, Schema.Top>>) =>
@@ -105,9 +119,7 @@ const keyList = (fields: Readonly<Record<string, Schema.Top>>) =>
     .map(([key, field]) => {
       const encoded = Schema.toEncoded(field);
       const optional = encoded.ast.context?.isOptional === true;
-      const typeText = SchemaRepresentation.toCodeDocument(
-        SchemaRepresentation.toMultiDocument(Schema.toRepresentation(encoded)),
-      ).codes[0]!.Type.replaceAll("readonly ", "");
+      const typeText = typeTextOf(encoded);
       const description = SchemaAST.resolveDescription(field.ast);
       if (!description) throw new Error(`${key} in src/config.ts has no description annotation`);
       return `### \`${key}\`${optional ? "" : " (required)"}\n\n\`\`\`ts\n${typeText}\n\`\`\`\n\n${description}`;

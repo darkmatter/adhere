@@ -1,6 +1,7 @@
 import { CACHE_DIRECTORY } from "#config.ts";
-import { Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect";
+import { Config, Context, Effect, FileSystem, Layer, Option, Path, Record, Schema } from "effect";
 import { Digest } from "effect/crypto";
+import { homedir } from "node:os";
 
 /** Jev's probability for each of a rule's `appliesTo` and `excludeIf` matchers, when it has them. */
 const MatcherFields = {
@@ -95,6 +96,7 @@ export const answersOf = (judgments: Readonly<Record<string, Judgment>>): Answer
     Object.values(judgments).map(({ fingerprint, ...answer }) => [fingerprint, answer]),
   );
 
+/** Operations use the project store unless the rule belongs to the user. */
 export class AuditCache extends Context.Service<
   AuditCache,
   {
@@ -102,12 +104,12 @@ export class AuditCache extends Context.Service<
      * Answers about content with this hash. `path` is where that content is
      * now, to carry over an entry written before the cache was keyed by content.
      */
-    readonly get: (hash: string, path: string) => Effect.Effect<Answers>;
+    readonly get: (hash: string, path: string, personal?: boolean) => Effect.Effect<Answers>;
     /** Keeps answers about content with this hash, beside the ones already kept. */
-    readonly put: (hash: string, answers: Answers) => Effect.Effect<void>;
+    readonly put: (hash: string, answers: Answers, personal?: boolean) => Effect.Effect<void>;
     /** A rule's tally, under a key that changes with the rule's text. */
-    readonly tally: (key: string) => Effect.Effect<Tally | undefined>;
-    readonly putTally: (key: string, tally: Tally) => Effect.Effect<void>;
+    readonly tally: (key: string, personal?: boolean) => Effect.Effect<Tally | undefined>;
+    readonly putTally: (key: string, tally: Tally, personal?: boolean) => Effect.Effect<void>;
     /**
      * Deletes the answers about content no file has, and folds the rest into
      * one file per content and per tally. Answers to rules the run left out
@@ -115,7 +117,7 @@ export class AuditCache extends Context.Service<
      * Only after a run that read every file: it cannot tell what content the
      * files it did not read have. Succeeds with the files deleted.
      */
-    readonly prune: (live: Live) => Effect.Effect<number>;
+    readonly prune: (live: Live, personal?: boolean) => Effect.Effect<number>;
   }
 >()("@drkmttr/adhere/services/AuditCache") {}
 
@@ -154,9 +156,9 @@ const NAME = /^([^.]+)\.[0-9a-f]{16}\.json$/;
 const OLD_NAME = /^[0-9a-f]{64}$/;
 
 /**
- * `.adhere/cache/`, which is meant to be committed. `files/` holds answers by
- * the content they are about, and `tallies/` the linter check's tallies, with
- * paths from the checkout root (`base`, the working directory by default). A
+ * `files/` holds answers by content and `tallies/` holds linter check tallies
+ * with paths relative to the checkout root. Each directory has its own indexes.
+ * Project caches are meant to be committed, so a
  * file is written once and never rewritten: it is named for its group, a
  * content hash or a tally key, and for the hash of its own text. Two branches
  * that add to a group add different files, or the same one, so git merges them
@@ -166,17 +168,15 @@ const OLD_NAME = /^[0-9a-f]{64}$/;
  * A cache must never fail a run: whatever cannot be read counts as missing,
  * and whatever cannot be written is left unwritten.
  */
-export const AuditCacheAt = (base?: string) =>
-  Layer.effect(AuditCache)(
+const storesFor =
+  (
+    root: string,
+    path: Path.Path,
+    fs: FileSystem.FileSystem,
+    hash: (text: string) => Effect.Effect<string>,
+  ) =>
+  (directory: string, legacy: boolean) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const digest = yield* Digest.Digest;
-      const root = path.resolve(base ?? ".");
-      const directory = path.join(root, CACHE_DIRECTORY);
-      const hash = (text: string) =>
-        sha256(text).pipe(Effect.provideService(Digest.Digest, digest));
-
       /** Each group's file names in one folder, listed once and kept current as files come and go. */
       const indexOf = (folder: string) =>
         Effect.cached(
@@ -275,6 +275,7 @@ export const AuditCacheAt = (base?: string) =>
       const get = Effect.fn("AuditCache.get")(function* (contentHash: string, filePath: string) {
         const entries = yield* readGroup("files", contentHash, decodeEntry);
         if (entries.length > 0) return unionOf(entries.map((entry) => entry.answers));
+        if (!legacy) return {};
         // Before content keys, a file's entry sat under the hash of its absolute path.
         const old = yield* read(decodeOldEntry, path.join(directory, yield* hash(filePath)));
         if (old === undefined || old.hash !== contentHash) return {};
@@ -289,6 +290,7 @@ export const AuditCacheAt = (base?: string) =>
           const { files } = tallyUnionOf(tallies);
           return { files: Record.mapKeys(files, (file) => path.resolve(root, file)) };
         }
+        if (!legacy) return undefined;
         // Before, a tally sat under the hash of its key, with absolute paths.
         const old = yield* read(
           decodeTally,
@@ -300,7 +302,7 @@ export const AuditCacheAt = (base?: string) =>
 
       const prune = Effect.fn("AuditCache.prune")(function* (live: Live) {
         // Tallies still in the layout before content keys move first, so deleting what is left of it loses nothing.
-        yield* Effect.forEach(live.tallies, tally, { discard: true });
+        if (legacy) yield* Effect.forEach(live.tallies, tally, { discard: true });
         let deleted = 0;
         // Folding replaces or removes the group being visited, which a Map's iteration allows.
         for (const group of (yield* indexes.files).keys()) {
@@ -322,19 +324,53 @@ export const AuditCacheAt = (base?: string) =>
             tallies.length === 0 ? undefined : relativeOf(tallyUnionOf(tallies)),
           );
         }
-        const old = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
-        for (const name of old) {
-          if (OLD_NAME.test(name)) deleted += yield* remove(path.join(directory, name));
+        if (legacy) {
+          const old = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+          for (const name of old) {
+            if (OLD_NAME.test(name)) deleted += yield* remove(path.join(directory, name));
+          }
         }
         return deleted;
       });
 
-      return AuditCache.of({
+      return {
         get,
         put: (contentHash, answers) => add("files", contentHash, { answers: sorted(answers) }),
         tally,
         putTally: (key, value) => add("tallies", key, relativeOf(value)),
         prune,
+      } satisfies AuditCache["Service"];
+    });
+
+export const AuditCacheAt = (base?: string) =>
+  Layer.effect(AuditCache)(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const digest = yield* Digest.Digest;
+      const root = path.resolve(base ?? ".");
+      const hash = (text: string) =>
+        sha256(text).pipe(Effect.provideService(Digest.Digest, digest));
+      const open = storesFor(root, path, fs, hash);
+      const project = yield* open(path.join(root, CACHE_DIRECTORY), true);
+      const personal = yield* Effect.cached(
+        Effect.gen(function* () {
+          const home = yield* Config.NonEmptyString("XDG_CACHE_HOME").pipe(
+            Effect.orElseSucceed(() => path.join(homedir(), ".cache")),
+          );
+          return yield* open(path.join(home, "adhere", yield* hash(root)), false);
+        }),
+      );
+      const use = <A>(
+        user: boolean | undefined,
+        action: (store: typeof project) => Effect.Effect<A>,
+      ) => (user ? Effect.flatMap(personal, action) : action(project));
+      return AuditCache.of({
+        get: (hash, path, user) => use(user, (store) => store.get(hash, path)),
+        put: (hash, answers, user) => use(user, (store) => store.put(hash, answers)),
+        tally: (key, user) => use(user, (store) => store.tally(key)),
+        putTally: (key, tally, user) => use(user, (store) => store.putTally(key, tally)),
+        prune: (live, user) => use(user, (store) => store.prune(live)),
       });
     }),
   );

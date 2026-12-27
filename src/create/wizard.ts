@@ -8,7 +8,13 @@
  * pull request. The first run, or `--setup`, saves which agent to ask and
  * which repo is the organization's.
  */
-import { CONFIG_FILES, DEFAULT_READS } from "#config.ts";
+import {
+  CONFIG_FILES,
+  DEFAULT_READS,
+  DEFAULT_TRANSCRIPT_EVERY,
+  DEFAULT_TRANSCRIPT_MAX_MB,
+  typeOf,
+} from "#config.ts";
 import { AGENTS, type Agent, installedAgents, run } from "#create/agents.ts";
 import {
   RuleNotCreated,
@@ -17,13 +23,21 @@ import {
   asking,
   askingFor,
   shapePrompt,
+  transcriptRevisionPrompt,
+  transcriptWritePrompt,
   unfenced,
   writePrompt,
 } from "#create/ask.ts";
-import { reviewedInRepository } from "#create/examples.ts";
+import { reviewedInRepository, reviewedInTranscripts } from "#create/examples.ts";
 import { createOxlintRule } from "#create/oxlint.ts";
 import { trialAndReview, trialStatus, trialWriteSuffix } from "#create/trial-review.ts";
 import { oxlintRule } from "#oxlint/catalog.ts";
+import {
+  excerptsFilePath,
+  type LabeledExcerpt,
+  projectStore,
+  saveLabeledExcerpts,
+} from "#workflows/transcript-runs.ts";
 import {
   decided,
   indented,
@@ -117,10 +131,20 @@ const git = (cwd: string, args: ReadonlyArray<string>) =>
  * What adhere can say of a draft without running it: for a RULE.md, what
  * `validate` would; for a RULE.ts, whether it parses and has a default export.
  */
-const problemsOf = (text: string, file: string, format: Shape["format"]) =>
+const problemsOf = (
+  text: string,
+  file: string,
+  format: Shape["format"],
+  ruleType: Shape["type"] = "code",
+) =>
   format === "markdown"
     ? parseRuleMarkdown(text, file).pipe(
-        Effect.map((rule) => strayingOf(rule).map(sentenceOf)),
+        Effect.map((rule) => [
+          ...(ruleType === "transcript" && typeOf(rule) !== "transcript"
+            ? ["Front matter must say `type: transcript`."]
+            : []),
+          ...strayingOf(rule).map(sentenceOf),
+        ]),
         Effect.catchTag("ConfigUnavailable", ({ message }) => Effect.succeed([message])),
       )
     : Effect.try({
@@ -247,30 +271,58 @@ export const createRule = Effect.fn("createRule")(
       : yield* Prompt.run(Prompt.String({ message: "What should the rule enforce?" }));
 
     const shape = yield* askingFor(agent, "how to shape it", root, shapePrompt(idea), Shape);
-    const native = shape.linter === null ? undefined : oxlintRule(shape.linter);
-    if (native !== undefined) {
-      return yield* createOxlintRule({ agent, idea, shape, root, shared });
-    }
-    if (shape.mechanical && !shape.typeAware) {
-      const approach = yield* Prompt.run(
-        Prompt.Select({
-          message: "A custom oxlint JS plugin can check this. Which do you want?",
-          choices: [
-            { title: "Write an oxlint plugin", value: "plugin" as const },
-            { title: "Write an adhere rule", value: "adhere" as const },
-          ],
-        }),
-      );
-      if (approach === "plugin") {
+    const typeChoices = [
+      { title: "Code", value: "code" as const, description: "Source files via adhere lint" },
+      {
+        title: "Agent transcript",
+        value: "transcript" as const,
+        description: "An agent's turn via adhere lint --type transcript",
+      },
+    ].map((choice) =>
+      choice.value === shape.type ? { ...choice, description: indented(shape.typeReason) } : choice,
+    );
+    const ruleType = yield* Prompt.run(
+      Prompt.Select({
+        message: "What should this rule judge?",
+        choices: shape.type === "transcript" ? typeChoices.toReversed() : typeChoices,
+      }),
+    );
+
+    if (ruleType === "code") {
+      const native = shape.linter === null ? undefined : oxlintRule(shape.linter);
+      if (native !== undefined) {
         return yield* createOxlintRule({ agent, idea, shape, root, shared });
       }
+      if (shape.mechanical && !shape.typeAware) {
+        const approach = yield* Prompt.run(
+          Prompt.Select({
+            message: "A custom oxlint JS plugin can check this. Which do you want?",
+            choices: [
+              { title: "Write an oxlint plugin", value: "plugin" as const },
+              { title: "Write an adhere rule", value: "adhere" as const },
+            ],
+          }),
+        );
+        if (approach === "plugin") {
+          return yield* createOxlintRule({ agent, idea, shape, root, shared });
+        }
+      }
     }
-    const ruleFile = shape.format === "typescript" ? "RULE.ts" : "RULE.md";
-    yield* decided(`A ${ruleFile}`, shape.formatReason);
-    yield* decided(
-      `Jev reads ${["the code", ...shape.reads, ...(shape.typeAware ? ["its types"] : [])].join(", ")}`,
-      shape.contextReason,
-    );
+
+    const format: Shape["format"] = ruleType === "transcript" ? "markdown" : shape.format;
+    const ruleFile = format === "typescript" ? "RULE.ts" : "RULE.md";
+    if (ruleType === "transcript") {
+      yield* decided(
+        "A transcript RULE.md",
+        "Transcript rules are always Markdown with type: transcript.",
+      );
+    } else {
+      yield* decided(`A ${ruleFile}`, shape.formatReason);
+      yield* decided(
+        `Jev reads ${["the code", ...shape.reads, ...(shape.typeAware ? ["its types"] : [])].join(", ")}`,
+        shape.contextReason,
+      );
+    }
 
     const scopes = [
       { title: "This project", value: "project" as const, description: ".adhere/rules/" },
@@ -334,13 +386,39 @@ export const createRule = Effect.fn("createRule")(
           }),
         );
 
-    const reviewed = yield* reviewedInRepository(agent, root, idea, id);
+    const configFile = yield* findConfigFile(root).pipe(Effect.orElseSucceed(() => undefined));
+    const projectConfig: {
+      readonly typeAware?: boolean;
+      readonly reads?: ReadonlyArray<string>;
+      readonly transcript?: {
+        readonly every?: number;
+        readonly maxMb?: number;
+        readonly excerpts?: "user" | "project";
+      };
+    } =
+      configFile === undefined
+        ? {}
+        : yield* loadConfigFile(path.join(root, configFile)).pipe(Effect.orElseSucceed(() => ({})));
+    const store = ruleType === "transcript" ? yield* projectStore(root) : undefined;
+    const transcriptSettings = {
+      every: projectConfig.transcript?.every ?? DEFAULT_TRANSCRIPT_EVERY,
+      maxMb: projectConfig.transcript?.maxMb ?? DEFAULT_TRANSCRIPT_MAX_MB,
+      excerpts: projectConfig.transcript?.excerpts ?? ("user" as const),
+    };
+
+    const reviewed =
+      ruleType === "transcript" && store !== undefined
+        ? yield* reviewedInTranscripts(agent, root, store, idea, id, transcriptSettings)
+        : yield* reviewedInRepository(agent, root, idea, id);
 
     const file = path.join(rules, id, ruleFile);
     const branch = `adhere/${id}`;
-    const prompt = writePrompt(idea, id, shape, reviewed);
+    const prompt =
+      ruleType === "transcript"
+        ? transcriptWritePrompt(idea, id, reviewed)
+        : writePrompt(idea, id, shape, reviewed);
     const draft = unfenced(yield* asking(agent, "to write the rule", root, prompt));
-    const draftProblems = yield* problemsOf(draft, file, shape.format);
+    const draftProblems = yield* problemsOf(draft, file, format, ruleType);
     const text =
       draftProblems.length === 0
         ? draft
@@ -352,40 +430,60 @@ export const createRule = Effect.fn("createRule")(
               `${prompt}\n\nYour last draft:\n\n${draft}\n\nadhere found these problems with it:\n${draftProblems.map((problem) => `- ${problem}`).join("\n")}\n\nFix them, and reply with only the corrected file.`,
             ),
           );
-    const problems = yield* problemsOf(text, file, shape.format);
+    const problems = yield* problemsOf(text, file, format, ruleType);
 
-    yield* showDraft(text, shape.format);
+    yield* showDraft(text, format);
     for (const problem of problems) yield* warn(problem);
     const shown = path.relative(root, file);
     const outcome = yield* trialAndReview({
       agent,
       root,
       id,
+      ...(ruleType === "transcript" && store !== undefined
+        ? { unit: "transcripts" as const, store }
+        : {}),
       draft: text,
-      toDraft: (source) => ({ kind: "adhere", id, format: shape.format, source }),
-      approve: (source) => approveDraft(source, shape.format, shown),
+      toDraft: (source) => ({ kind: "adhere", id, format, source }),
+      approve: (source) =>
+        ruleType === "transcript"
+          ? parseRuleMarkdown(source, shown).pipe(
+              Effect.map((rule) =>
+                typeOf(rule) === "transcript"
+                  ? ({ _tag: "Approved", draft: source } as const)
+                  : ({
+                      _tag: "Unavailable",
+                      problems: ["Front matter must say `type: transcript`."],
+                    } as const),
+              ),
+              Effect.catchTag("ConfigUnavailable", ({ message }) =>
+                Effect.succeed({ _tag: "Unavailable", problems: [message] } as const),
+              ),
+            )
+          : approveDraft(source, format, shown),
       revise: (source, evidence) =>
         Effect.gen(function* () {
           const revised = unfenced(
             yield* asking(
               agent,
               "to revise the rule",
-              root,
-              adhereRevisionPrompt(idea, id, shape, source, evidence),
+              ruleType === "transcript" && store !== undefined ? store : root,
+              ruleType === "transcript"
+                ? transcriptRevisionPrompt(idea, id, source, evidence)
+                : adhereRevisionPrompt(idea, id, shape, source, evidence),
             ),
           );
-          for (const problem of yield* problemsOf(revised, file, shape.format)) {
+          for (const problem of yield* problemsOf(revised, file, format, ruleType)) {
             yield* warn(problem);
           }
           return revised;
         }),
-      show: (source) => showDraft(source, shape.format),
+      show: (source) => showDraft(source, format),
     });
     if (outcome._tag === "Cancelled") return yield* outro("Nothing written.");
     const finalText = outcome.draft;
-    const finalProblems = yield* problemsOf(finalText, file, shape.format);
+    const finalProblems = yield* problemsOf(finalText, file, format, ruleType);
     if (finalText !== text) {
-      yield* showDraft(finalText, shape.format);
+      yield* showDraft(finalText, format);
       for (const problem of finalProblems) yield* warn(problem);
     }
     const write = yield* Prompt.run(
@@ -399,7 +497,7 @@ export const createRule = Effect.fn("createRule")(
     );
     if (!write) return yield* outro("Nothing written.");
     // A RULE.ts is only imported, and its code run, once the user has read it.
-    if (shape.format === "typescript") {
+    if (format === "typescript") {
       const loaded = yield* loadedDraft(finalText, path.relative(root, file));
       const problems = loaded._tag === "Loaded" ? loaded.warnings : loaded.problems;
       for (const problem of problems) yield* warn(problem);
@@ -415,30 +513,76 @@ export const createRule = Effect.fn("createRule")(
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(file, `${finalText}\n`);
 
-    if (scope === "project") {
-      const configFile = yield* findConfigFile(root).pipe(Effect.orElseSucceed(() => undefined));
-      const config =
-        configFile === undefined
-          ? {}
-          : yield* loadConfigFile(path.join(root, configFile)).pipe(
-              Effect.orElseSucceed(() => ({})),
-            );
-      const needed = settingsFor(shape, config);
-      if (needed.length > 0) {
-        yield* warn(
-          `${id} needs ${needed.join(" and ")} in ${configFile ?? CONFIG_FILES[0]}${shape.typeAware ? " (or lint --type-aware)" : ""}. Until then, lint judges it without that context.`,
+    let savedExcerptsNote: string | undefined;
+    if (ruleType === "transcript" && store !== undefined) {
+      const recordedAt = new Date().toISOString();
+      const labeled: Array<LabeledExcerpt> = [
+        ...reviewed.map((item): LabeledExcerpt => ({
+          excerpt: item.code,
+          expected: item.violation ? "violation" : "ok",
+          ...(item.note === undefined ? {} : { note: item.note }),
+          source: "examples",
+          recordedAt,
+        })),
+        ...(outcome._tag === "Accepted"
+          ? outcome.reviews.flatMap((review): ReadonlyArray<LabeledExcerpt> =>
+              review.excerpt !== undefined &&
+              (review.verdict === "correct" || review.verdict === "false-positive")
+                ? [
+                    {
+                      excerpt: review.excerpt,
+                      expected: review.verdict === "correct" ? "violation" : "ok",
+                      ...(review.note === undefined ? {} : { note: review.note }),
+                      source: "trial",
+                      recordedAt,
+                    },
+                  ]
+                : [],
+            )
+          : []),
+      ];
+      if (labeled.length > 0) {
+        const mode = scope === "project" ? transcriptSettings.excerpts : "user";
+        const target = excerptsFilePath(root, store, mode, id);
+        yield* saveLabeledExcerpts(target, id, labeled, mode === "user").pipe(
+          Effect.mapError((problem) => new RuleNotCreated({ message: problem.message })),
         );
+        const shownTarget = mode === "project" ? path.relative(root, target) : target;
+        savedExcerptsNote = `Saved ${labeled.length} labeled excerpt${labeled.length === 1 ? "" : "s"} to ${shownTarget}.`;
+      }
+    }
+
+    if (scope === "project") {
+      if (ruleType === "code") {
+        const needed = settingsFor(shape, projectConfig);
+        if (needed.length > 0) {
+          yield* warn(
+            `${id} needs ${needed.join(" and ")} in ${configFile ?? CONFIG_FILES[0]}${shape.typeAware ? " (or lint --type-aware)" : ""}. Until then, lint judges it without that context.`,
+          );
+        }
       }
       const refreshed = sharedHere ? yield* refreshReadme(root) : undefined;
       return yield* outro(
-        `Wrote ${path.relative(root, file)}.\n${trialStatus(outcome)}\n${refreshed === undefined ? "" : `${refreshed.message}\n`}Run adhere validate to check it against your other rules.`,
+        [
+          `Wrote ${path.relative(root, file)}.`,
+          trialStatus(outcome),
+          ...(savedExcerptsNote === undefined ? [] : [savedExcerptsNote]),
+          ...(refreshed === undefined ? [] : [refreshed.message]),
+          ruleType === "transcript"
+            ? "Run adhere lint --type transcript to check a transcript, or adhere hooks install to check agent turns automatically."
+            : "Run adhere validate to check it against your other rules.",
+        ].join("\n"),
       );
     }
-    const needed = settingsFor(shape, {});
+    const needed = ruleType === "code" ? settingsFor(shape, {}) : [];
     const needs =
-      needed.length === 0
-        ? []
-        : [`Repos that install it need ${needed.join(" and ")} in their adhere config.`];
+      ruleType === "transcript"
+        ? [
+            "Repos that install it run it via adhere lint --type transcript or adhere hooks install.",
+          ]
+        : needed.length === 0
+          ? []
+          : [`Repos that install it need ${needed.join(" and ")} in their adhere config.`];
     // A shared repo's index joins the rule in one commit and one pull request;
     // a legacy rules-only repo has no index to refresh.
     const indexed = yield* refreshIndexIfShared(repo);
@@ -458,6 +602,7 @@ export const createRule = Effect.fn("createRule")(
       [
         `Pushed ${branch} to ${shared}.`,
         trialStatus(outcome),
+        ...(savedExcerptsNote === undefined ? [] : [savedExcerptsNote]),
         ...needs,
         `Open the pull request: https://github.com/${shared}/compare/${branch}?expand=1`,
       ].join("\n"),

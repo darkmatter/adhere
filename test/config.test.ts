@@ -32,7 +32,7 @@ describe("config", () => {
       typeAware: false,
       maxSymbolDocumentationLength: 256,
       maxSymbolLength: 256,
-      transcript: { every: 8_000, keep: 20 },
+      transcript: { every: 8_000, maxMb: 50, excerpts: "user" },
       rules: { "data/brand": { description: "d", must: "r" } },
     });
   });
@@ -265,8 +265,23 @@ describe("config", () => {
       const refused = await Effect.runPromise(Effect.flip(decodeConfig({ transcript: { every } })));
       expect(refused._tag).toBe("ConfigUnavailable");
     }
-    const config = await Effect.runPromise(loaded({ transcript: { every: 16_000, keep: 0 } }));
-    expect(resolveConfig(config).transcript).toEqual({ every: 16_000, keep: 0 });
+    const config = await Effect.runPromise(loaded({ transcript: { every: 16_000, maxMb: 0 } }));
+    expect(resolveConfig(config).transcript).toEqual({ every: 16_000, maxMb: 0, excerpts: "user" });
+  });
+
+  it("accepts a fractional history cap and project excerpts, but refuses invalid settings", async () => {
+    const config = await Effect.runPromise(
+      loaded({ transcript: { maxMb: 0.5, excerpts: "project" } }),
+    );
+    expect(resolveConfig(config).transcript).toEqual({
+      every: 8_000,
+      maxMb: 0.5,
+      excerpts: "project",
+    });
+    for (const transcript of [{ maxMb: -1 }, { maxMb: Infinity }, { excerpts: "shared" }]) {
+      const refused = await Effect.runPromise(Effect.flip(decodeConfig({ transcript })));
+      expect(refused._tag).toBe("ConfigUnavailable");
+    }
   });
 
   it("accepts a rule with only code never to write, and a guideline", async () => {

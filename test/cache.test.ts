@@ -58,6 +58,13 @@ describe("cache files", () => {
       .map((file) => file.slice(`${directory}/${folder}/`.length))
       .sort();
 
+  /** The names of the files anywhere under `base`, in order. */
+  const listedUnder = (files: ReadonlyMap<string, string>, base: string) =>
+    [...files.keys()]
+      .filter((file) => file.startsWith(`${base}/`))
+      .map((file) => file.slice(base.length + 1))
+      .sort();
+
   it("adds a file for each new set of answers, named for the content and its own text, and reads their union", async () => {
     const memory = memoryFiles();
     const union = await run(
@@ -150,5 +157,68 @@ describe("cache files", () => {
     expect(memory.files.has(`${directory}/${"0".repeat(64)}`)).toBe(false);
     // Live's first file, which its second holds all of; gone's file; both of k1's; and the old file.
     expect(deleted).toBe(5);
+  });
+  it("routes personal judgments and tallies to the user cache, keeping the project cache separate", async () => {
+    const xdg = "/xdg-cache";
+    const previous = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = xdg;
+    const personalDirectory = join(xdg, "adhere", sha(process.cwd()));
+    try {
+      const memory = memoryFiles();
+      const [kept, own] = await run(
+        memory.layer,
+        Effect.gen(function* () {
+          const cache = yield* AuditCache;
+          yield* cache.put("c0ffee", { f1: { probability: 0.1 } });
+          yield* cache.put(
+            "c0ffee",
+            { f1: { probability: 0.9, section: { first: 2, last: 2 } } },
+            true,
+          );
+          yield* cache.putTally("k1", { files: { [join(process.cwd(), "src/a.ts")]: 0.4 } }, true);
+          return [
+            yield* cache.get("c0ffee", join(process.cwd(), "src/a.ts")),
+            yield* cache.get("c0ffee", join(process.cwd(), "src/a.ts"), true),
+          ] as const;
+        }),
+      );
+      expect(kept).toEqual({ f1: { probability: 0.1 } });
+      expect(own).toEqual({ f1: { probability: 0.9, section: { first: 2, last: 2 } } });
+      expect(listed(memory.files, "files")).toHaveLength(1);
+      expect(listedUnder(memory.files, personalDirectory)).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^files\/c0ffee\./),
+          expect.stringMatching(/^tallies\/k1\./),
+        ]),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.XDG_CACHE_HOME;
+      else process.env.XDG_CACHE_HOME = previous;
+    }
+  });
+
+  it("prunes the user cache without touching the project cache on a personal run", async () => {
+    const xdg = "/xdg-cache";
+    const previous = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = xdg;
+    const personalDirectory = join(xdg, "adhere", sha(process.cwd()));
+    try {
+      const memory = memoryFiles();
+      const deleted = await run(
+        memory.layer,
+        Effect.gen(function* () {
+          const cache = yield* AuditCache;
+          yield* cache.put("gone", { f1: { probability: 0.2 } }, true);
+          yield* cache.put("kept", { f1: { probability: 0.1 } });
+          return yield* cache.prune({ hashes: new Set(["kept"]), tallies: new Set() }, true);
+        }),
+      );
+      expect(deleted).toBe(1);
+      expect(listedUnder(memory.files, personalDirectory)).toEqual([]);
+      expect(listed(memory.files, "files")).toHaveLength(1);
+    } finally {
+      if (previous === undefined) delete process.env.XDG_CACHE_HOME;
+      else process.env.XDG_CACHE_HOME = previous;
+    }
   });
 });
