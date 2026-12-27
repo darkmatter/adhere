@@ -1,4 +1,9 @@
-import { AdhereConfig, AdhereConfigLive } from "#services/AdhereConfig.ts";
+import {
+  AdhereConfig,
+  AdhereConfigLive,
+  findConfigFile,
+  loadConfigFile,
+} from "#services/AdhereConfig.ts";
 import { AuditCacheLive } from "#services/AuditCache.ts";
 import {
   Credentials,
@@ -33,11 +38,18 @@ import {
 } from "#workflows/format.ts";
 import { judgeTranscript, linesOf, windowsOf } from "#workflows/transcript.ts";
 import { answerHook } from "#workflows/transcript-hook.ts";
-import { projectTemp, saveRun } from "#workflows/transcript-runs.ts";
-import { type Flags, RULE_TYPES } from "#config.ts";
+import { IMPORT_HARNESSES, importTranscripts } from "#workflows/transcript-import.ts";
+import { projectStore, saveTranscriptRun } from "#workflows/transcript-runs.ts";
+import {
+  DEFAULT_TRANSCRIPT_EVERY,
+  DEFAULT_TRANSCRIPT_MAX_MB,
+  type Flags,
+  RULE_TYPES,
+} from "#config.ts";
 import { findContradictions, formatContradictions } from "#contradictions.ts";
 import { createRule } from "#create/wizard.ts";
-import { AGENTS } from "#create/agents.ts";
+import { AGENTS, installedAgents } from "#create/agents.ts";
+import { installHooks } from "#hooks.ts";
 import { type Install, initProject } from "#init.ts";
 import {
   type CatalogMatch,
@@ -56,7 +68,7 @@ import {
 import { renderInstructions } from "#instructions.ts";
 import { formatLinterCheck, tallyProjectRules } from "#mechanical.ts";
 import { type PresetName, presetNames } from "#presets.ts";
-import type { SavedKey } from "#providers/provider.ts";
+import { SAVED_KEYS } from "#providers/provider.ts";
 import {
   ReadmeUnavailable,
   standardsRepoOf,
@@ -66,8 +78,11 @@ import {
   refreshSharedReadme,
 } from "#readme.ts";
 import { globalRuleSet } from "#rules.ts";
+import { isStandaloneExecutable } from "#version.ts";
 import { formatStrays, straysAmong } from "#wording.ts";
+import { spawnSync } from "node:child_process";
 import {
+  Config,
   Console,
   Effect,
   Exit,
@@ -202,6 +217,13 @@ const hook = Flag.Boolean("hook").pipe(
   Flag.withDefault(false),
   Flag.withDescription(
     "With --type transcript, run as a Claude Code or Codex hook: read the hook's event on stdin, keep the agent's turn in the temp directory, and print the answer the agent's harness reads. It exits 0 whatever it finds.",
+  ),
+);
+
+const both = Flag.Boolean("both").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Run both versions when a project rule has the same id as a personal rule. The personal id gets a user/ prefix. By default the project wins.",
   ),
 );
 
@@ -349,10 +371,21 @@ const lintTranscript = Effect.fn("lint.transcript")(function* (
     yield* Console.log(input.json ? renderJson(none, options) : "Nothing to check.");
     return;
   }
-  const project = yield* projectTemp(path.resolve());
+  const store = yield* projectStore(path.resolve());
   const result = yield* judgeTranscript(lines, windowsOf(lines, config.transcript.every));
   const report = renderJson(result, options);
-  yield* saveRun(project, config.transcript.keep, { "input.txt": text, "report.json": report });
+  yield* saveTranscriptRun(store, config.transcript.maxMb, {
+    source: "lint",
+    hasViolation: result.findings.length > 0,
+    files: {
+      "input.txt": text,
+      ...(result.noRules ? {} : { "report.json": report }),
+    },
+  });
+  if (result.noRules) {
+    yield* Console.log(input.json ? report : "No transcript rules to check.");
+    return;
+  }
   yield* Console.log(input.json ? report : renderMarkdown(result, options));
   const failed = failing(result.findings, input.denyWarnings);
   if (failed.length > 0) {
@@ -366,6 +399,7 @@ export const lintCommand = Command.make(
   {
     type: ruleType,
     hook,
+    both,
     preset,
     threshold,
     sufficiencyThreshold,
@@ -487,12 +521,15 @@ export const lintCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Audit the working directory against the rules in .adhere/rules/ or a preset, judged by Jev. With --type transcript, judge a transcript on stdin, such as a coding agent's work, against the transcript rules.",
+    "Audit the working directory against personal rules, project rules and presets. With --type transcript, judge a transcript on stdin against transcript rules.",
   ),
   Command.provide((input) =>
     auditLayer(
       {
         presets: input.preset,
+        both: input.both,
+        hook: input.hook && input.type === "transcript",
+        transcript: input.type === "transcript",
         threshold: Option.getOrUndefined(input.threshold),
         sufficiencyThreshold: Option.getOrUndefined(input.sufficiencyThreshold),
         typeAware: Option.getOrUndefined(input.typeAware),
@@ -528,7 +565,7 @@ export const validateLayer = (flags: Flags) =>
  * check are advice. A config, rule file, or preset that does not decode
  * refuses here the way it would refuse `lint`.
  */
-export const validateCommand = Command.make("validate", { preset }, () =>
+export const validateCommand = Command.make("validate", { preset, both }, () =>
   Effect.gen(function* () {
     const config = yield* AdhereConfig;
     const path = yield* Path.Path;
@@ -554,7 +591,7 @@ export const validateCommand = Command.make("validate", { preset }, () =>
   Command.withDescription(
     "Load the config, rule files, and presets the way lint does, check each rule's wording against the docs' rule writing tips, report the rules lint's linter check flags, then ask Jev whether any two rules that apply to the same files contradict each other.",
   ),
-  Command.provide((input) => validateLayer({ presets: input.preset })),
+  Command.provide((input) => validateLayer({ presets: input.preset, both: input.both })),
 );
 
 const installLine = (install: Install): string => {
@@ -766,6 +803,90 @@ export const installCommand = Command.make(
   ),
 );
 
+const hooksInstallCommand = Command.make("install", { both }, (input) =>
+  Effect.gen(function* () {
+    const installed = installedAgents().filter((agent) => agent === "claude" || agent === "codex");
+    if (installed.length === 0) {
+      return yield* new InstallUnavailable({
+        message:
+          "No supported coding agent found on PATH. Install Claude Code (claude) or Codex (codex).",
+      });
+    }
+    const stdio = yield* Stdio.Stdio;
+    if (!(yield* stdio.stdinIsTerminal) || !(yield* stdio.stdoutIsTerminal)) {
+      return yield* new InstallUnavailable({
+        message: "Run `adhere hooks install` in a terminal to choose a scope and coding agents.",
+      });
+    }
+    const path = yield* Path.Path;
+    const project = path.resolve();
+    yield* Console.log(
+      "Transcript hooks can send prompts and tool output, including secrets, to the configured provider.",
+    );
+    const scope = yield* Prompt.run(
+      Prompt.Select({
+        message: "Where should adhere install transcript hooks?",
+        choices: [
+          { title: `This project (${project})`, value: "project" as const },
+          {
+            title: "User-wide (every project, even without an Adhere config)",
+            value: "user" as const,
+          },
+        ],
+      }),
+    );
+    if (scope === "user") {
+      yield* Console.log(
+        "Personal transcript rules can send data from every project. This also runs TypeScript configs and rules in untrusted checkouts.",
+      );
+    }
+    const selected = yield* Prompt.run(
+      Prompt.MultiSelect({
+        message: "Which agents? Space to toggle, Enter to install, none to cancel.",
+        choices: installed.map((agent) => ({
+          title: agent === "claude" ? "Claude Code" : "Codex",
+          value: agent,
+        })),
+      }),
+    );
+    if (selected.length === 0) return yield* Console.log("No agents selected. Nothing changed.");
+    if (scope === "project") {
+      const shell = yield* Config.NonEmptyString("SHELL").pipe(Config.withDefault("/bin/sh"));
+      const probe = spawnSync(shell, ["-lc", "command -v adhere"], {
+        stdio: "ignore",
+        timeout: 5_000,
+      });
+      if (probe.status !== 0) {
+        yield* Console.warn(
+          `Warning: could not find adhere in the login shell (${shell}). Add adhere to the agent's PATH or use user-wide hooks.`,
+        );
+      }
+      if (selected.includes("codex")) {
+        yield* Console.log(
+          "Codex runs adhere from the Git root, or the session directory outside Git.",
+        );
+      }
+      yield* installHooks(selected, "project", project, input.both);
+    } else {
+      const user = isStandaloneExecutable ? [process.execPath] : [process.execPath, Bun.main];
+      yield* installHooks(selected, { user }, project, input.both);
+      yield* Console.log("Run `adhere hooks install` again if you move the executable.");
+    }
+    yield* Console.log("Add transcript rules in your personal or project rules directory.");
+    if (selected.includes("codex"))
+      yield* Console.log("Review and trust the hooks in Codex /hooks.");
+  }),
+).pipe(
+  Command.withDescription(
+    "Choose project or user-wide transcript hooks, then select installed Claude Code or Codex agents. User-wide hooks check personal rules everywhere and run project configs and rules even in untrusted checkouts.",
+  ),
+);
+
+const hooksCommand = Command.make("hooks").pipe(
+  Command.withDescription("Install transcript checks for coding agents."),
+  Command.withSubcommands([hooksInstallCommand]),
+);
+
 /**
  * The key typed at a masked prompt, or piped in: `adhere login < key.txt`.
  * Whitespace around it, like the newline a pipe ends with, is dropped.
@@ -792,49 +913,66 @@ const readApiKey = Effect.fn("login.readApiKey")(function* (label: string) {
   return Redacted.make(key);
 });
 
-/** `--openai`: the OpenAI key, for the `openai` provider, in place of TypeSafe AI's. */
-const openaiKey = Flag.Boolean("openai").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(
-    "The OpenAI API key, for a config whose provider is openai(), in place of the TypeSafe AI key Jev asks with.",
-  ),
-);
-
-/** Which saved key a command means, and how it names it: TypeSafe AI's by default. */
-const keyOf = (openai: boolean) => {
-  const name: SavedKey = openai ? "openai" : "typesafe";
-  return { name, ...KEYS[name] };
-};
-
-/** `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY, or with `--openai`, no OPENAI_API_KEY. */
-export const loginCommand = Command.make("login", { openai: openaiKey }, ({ openai }) =>
+/**
+ * `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY,
+ * OPENAI_API_KEY, or OPENROUTER_API_KEY. A terminal is asked which key, with
+ * TypeSafe AI's first, so Enter picks it. Piped input can answer no
+ * question, so the key it carries is TypeSafe AI's.
+ */
+export const loginCommand = Command.make("login", {}, () =>
   Effect.gen(function* () {
-    const { name, label, said } = keyOf(openai);
+    const stdio = yield* Stdio.Stdio;
+    const name = (yield* stdio.stdinIsTerminal)
+      ? yield* Prompt.run(
+          Prompt.Select({
+            message: "Which API key do you want to add?",
+            choices: SAVED_KEYS.map((key) => ({ title: KEYS[key].label, value: key })),
+          }),
+        )
+      : "typesafe";
+    const { label, said } = KEYS[name];
     const credentials = yield* Credentials;
     yield* credentials.save(name, yield* readApiKey(label));
     yield* Console.log(`Saved the ${said} to ${yield* credentials.file}.`);
   }),
 ).pipe(
   Command.withDescription(
-    "Save a TypeSafe AI API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without TYPESAFE_API_KEY. With --openai, save an OpenAI API key beside it instead, for the openai provider. Prompts for the key, or reads it from stdin when piped.",
+    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, or OpenAI's or OpenRouter's, for the openai and openrouter providers. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
   ),
   Command.provide(CredentialsLive),
 );
 
-/** `adhere logout`: delete a saved API key. */
-export const logoutCommand = Command.make("logout", { openai: openaiKey }, ({ openai }) =>
+/**
+ * `adhere logout`: delete a saved API key. The only saved key goes without a
+ * question. With more than one saved, a terminal is asked which; without a
+ * terminal the command refuses, and deletes nothing.
+ */
+export const logoutCommand = Command.make("logout", {}, () =>
   Effect.gen(function* () {
-    const { name, said } = keyOf(openai);
     const credentials = yield* Credentials;
     const file = yield* credentials.file;
-    const removed = yield* credentials.remove(name);
-    yield* Console.log(
-      removed ? `Deleted the ${said} saved in ${file}.` : `No ${said} is saved in ${file}.`,
-    );
+    const saved = yield* credentials.saved;
+    let [name] = saved;
+    if (name === undefined) return yield* Console.log(`No API key is saved in ${file}.`);
+    if (saved.length > 1) {
+      if (!(yield* (yield* Stdio.Stdio).stdinIsTerminal)) {
+        return yield* CredentialsUnavailable.make({
+          message: "Run `adhere logout` in a terminal to choose which key to delete.",
+        });
+      }
+      name = yield* Prompt.run(
+        Prompt.Select({
+          message: "Which saved API key do you want to delete?",
+          choices: saved.map((key) => ({ title: KEYS[key].label, value: key })),
+        }),
+      );
+    }
+    yield* credentials.remove(name);
+    yield* Console.log(`Deleted the ${KEYS[name].said} saved in ${file}.`);
   }),
 ).pipe(
   Command.withDescription(
-    "Delete the API key adhere login saved, or with --openai, the OpenAI one. TYPESAFE_API_KEY or OPENAI_API_KEY, when set, still applies.",
+    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY, when set, still applies.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -884,7 +1022,7 @@ const rulesCreateCommand = Command.make(
   (input) => createRule(input.idea, input.agent, input.setup).pipe(Effect.provide(statusLayer)),
 ).pipe(
   Command.withDescription(
-    "Write a rule with a coding agent's help: it suggests whether the convention is a native oxlint rule (an id from adhere's catalog; unknown ids are rejected, with its exact option values and the config to print or enable in the shared repo), a mechanical rule (an oxlint JS plugin, approved before it runs and tested on Node 22 or newer; a failed test gets one repair and reapproval), or one adhere must judge. It then suggests whether the rule belongs to this project or the organization's shared rules repo, names it, chooses a RULE.md or, when Jev needs state the file cannot show, a RULE.ts, and says which config context (typeAware, reads) it needs. It finds code in the repo for you to judge, with the lines around it, and drafts the rule from your answers; the draft is checked as adhere validate checks wording. A project rule is written to .adhere/rules/ or .adhere/oxlint/; an organization rule is pushed to the shared repo on a branch for a pull request.",
+    "Write a code or transcript rule with a coding agent's help: asks whether the rule judges code or an agent's transcript (with the agent's suggestion first). For code rules, routes to a native Oxlint rule, a custom Oxlint JS plugin, a RULE.md, or a RULE.ts, judges repo excerpts, and trials on real files. For transcript rules, imports or reads kept transcript history for examples and trials the draft on kept turns, saving judged excerpts for future evals.",
   ),
 );
 
@@ -950,6 +1088,48 @@ export const rulesCommand = Command.make("rules").pipe(
   Command.withSubcommands([rulesCreateCommand, rulesReadmeCommand]),
 );
 
+const importSource = Flag.Literals("agent", IMPORT_HARNESSES).pipe(
+  Flag.optional,
+  Flag.withDescription("Import only from one agent's local sessions: claude, codex, or omp."),
+);
+
+const transcriptsImportCommand = Command.make("import", { agent: importSource }, ({ agent }) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const root = path.resolve();
+    const configFile = yield* findConfigFile(root);
+    const raw =
+      configFile === undefined ? undefined : yield* loadConfigFile(path.join(root, configFile));
+    const maxMb = raw?.transcript?.maxMb ?? DEFAULT_TRANSCRIPT_MAX_MB;
+    if (maxMb <= 0) {
+      yield* Console.log("transcript.maxMb is 0, so no raw transcripts are kept.");
+      return;
+    }
+    const summary = yield* importTranscripts(root, {
+      ...(Option.isSome(agent) ? { harnesses: [agent.value] } : {}),
+      every: raw?.transcript?.every ?? DEFAULT_TRANSCRIPT_EVERY,
+      maxMb,
+    });
+    const detail = IMPORT_HARNESSES.filter((name) => summary.byHarness[name] > 0)
+      .map((name) => `${name}: ${summary.byHarness[name]}`)
+      .join(", ");
+    yield* Console.log(
+      summary.imported === 0
+        ? `No new transcripts imported (${summary.skipped} already kept or over budget). Store: ${summary.store}`
+        : `Imported ${summary.imported} transcript${summary.imported === 1 ? "" : "s"} (${detail})${summary.skipped > 0 ? `, ${summary.skipped} skipped` : ""}. Store: ${summary.store}`,
+    );
+  }),
+).pipe(
+  Command.withDescription(
+    "Import past coding-agent turns for this repository from Claude Code, Codex, and omp into adhere's local transcript history.",
+  ),
+);
+
+export const transcriptsCommand = Command.make("transcripts").pipe(
+  Command.withDescription("Manage local transcript history for this repository."),
+  Command.withSubcommands([transcriptsImportCommand]),
+);
+
 export const postinstallCommand = Command.make("postinstall", {}, () =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
@@ -991,9 +1171,11 @@ export const cli = Command.make("adhere").pipe(
     postinstallCommand,
     listCommand,
     installCommand,
+    hooksCommand,
     loginCommand,
     logoutCommand,
     skillCommand,
     rulesCommand,
+    transcriptsCommand,
   ]),
 );

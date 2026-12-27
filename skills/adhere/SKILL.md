@@ -24,7 +24,7 @@ adhere init --shared org/repo    # rules, instructions, lint package, CI, and an
 adhere postinstall               # render .adhere/instructions/**/*.md into AGENTS.md
 adhere login                     # save a TypeSafe AI API key; TYPESAFE_API_KEY takes precedence
 adhere validate                  # rule wording, rules a linter could check, contradictions
-adhere rules create [idea]       # native rule, approved plugin, or rule file; org PR
+adhere rules create [idea]       # code rule (native/plugin/RULE.md/RULE.ts) or transcript rule; org PR
 adhere rules readme [org/repo]   # refresh a shared repo README's managed guide
 adhere lint                      # judge the working directory; exit 1 on an error finding
 adhere lint --limit 0            # compiler-free counts/cache plan; no budgeting
@@ -38,6 +38,8 @@ adhere lint --threshold 0.9      # report at another threshold from the cache; j
 adhere lint --deny-warnings      # fail on warnings too
 adhere lint --type transcript < turn.txt  # judge text, such as an agent's turn, against the transcript rules
 adhere lint --type transcript --hook      # answer a Claude Code or Codex hook event read on stdin
+adhere hooks install             # interactively choose project or user scope and installed agents
+adhere transcripts import        # import past Claude Code, Codex, or omp turns into local history
 adhere list org/repo             # the rules in a GitHub repo's .adhere/rules/, with descriptions
 adhere install org/repo[/topic[/rule]][#ref] [--all]  # copy instructions and rules into .adhere/
 adhere skill [docs|setup|fix]    # print a skill
@@ -70,6 +72,11 @@ directory defines one: other Markdown in `.adhere/`, such as
 `.adhere/instructions/`, is ignored. A `.adhere/rules/` in a subdirectory holds
 rules for that subtree only, and the most specific rule with an id wins.
 `cache/` and the config in `.adhere/` are not rules.
+
+Personal rules live in `~/.config/adhere/rules/<id>/` or, when set,
+`$XDG_CONFIG_HOME/adhere/rules/<id>/`. They apply in every project, including
+those without a config. Project rules win by id. Use `--both` with `lint`,
+`validate`, or `hooks install` to keep the personal version as `user/<id>`.
 
 ````md
 ---
@@ -182,6 +189,8 @@ an agent writes or runs, in `text` fences, written the way the hook writes a
 turn: `TOOL CALL <tool>: <input>`, `RESULT: <output>`, and
 `ASSISTANT: <message>`. It cannot have `tests`, `include`, `exclude`,
 `appliesTo`, `excludeIf`, `reads`, or `appendState`, which are about files.
+Only install hooks with explicit consent: prompts and tool output can contain
+secrets. User-wide hooks run TypeScript configs and rules even in untrusted checkouts.
 Hook setup, windows, and the history kept in the temp directory:
 https://dm.sh/adhere/checking-transcripts/.
 
@@ -191,8 +200,8 @@ like that.
 
 ## Config
 
-A config is optional when `.adhere/rules/` holds rules or `--preset` is given. It
-sits at `.adhere/config.ts`, `adhere.config.ts`, or `.adhere.config.ts`; keep
+A config is optional when personal rules, `.adhere/rules/` or `--preset` supply
+rules. It sits at `.adhere/config.ts`, `adhere.config.ts`, or `.adhere.config.ts`; keep
 one.
 
 ```ts
@@ -360,7 +369,8 @@ to only part of the repository, with `overrides` rather than copying it.
 ## Linter-checkable rules
 
 A convention a linter can decide exactly does not belong in a `RULE.md`.
-`adhere rules create` asks the coding agent for one of three routes:
+`adhere rules create` asks whether the rule judges code or an agent transcript
+(with the agent's suggestion first). For code rules, it chooses one of three routes:
 
 - **A native Oxlint rule.** The agent answers `linter` as a plain rule-id
   string, or null, and adhere checks it against its bundled Oxlint catalog at
@@ -393,7 +403,13 @@ A convention a linter can decide exactly does not belong in a `RULE.md`.
 - **An adhere rule**, for judgment, facts outside the file, or types. Its
   draft names the files it applies to with `include.names`.
 
-Whichever route it takes, the draft is trialled on real files before anything
+For transcript rules, it writes a `type: transcript` `RULE.md` directly: skipping
+Oxlint and file-context steps, pulling examples from kept violations and raw
+transcripts (offering to import from Claude Code, Codex, or omp if none exist),
+trialling against kept turns with the report saved in the private user store, and
+saving judged excerpts for future evals.
+
+Whichever code route it takes, the draft is trialled on real files before anything
 is written: the first 100 applicable files by default, the entire repo, or a
 number the user types, with the plan's known cost shown first. The authoring
 agent reads the saved report in `.adhere/trial/` and the source it names. After
@@ -550,7 +566,8 @@ file. Name several rules with commas.
 
 ## Cache and API key
 
-Judgments are cached in `.adhere/cache/`, keyed by each file's normalized own code and
+Personal judgments stay under `$XDG_CACHE_HOME/adhere/` or `~/.cache/adhere/`.
+Project and preset judgments are cached in `.adhere/cache/`, keyed by each file's normalized own code and
 model/rule/matcher/hook-source fingerprints. Commit it: judging uses paid
 requests, and a committed cache gives the team and CI the same findings without
 paying again. Changed own code re-judges every rule for that file; an edited rule
