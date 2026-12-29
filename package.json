@@ -2,7 +2,7 @@
   "name": "@drkmttr/adhere",
   "version": "0.28.0",
   "private": false,
-  "description": "Lints a repository against the rules in .adhere/, judged by Jev.",
+  "description": "A linter for non-deterministic rules, judged by the decision model you choose.",
   "license": "MIT",
   "repository": {
     "type": "git",

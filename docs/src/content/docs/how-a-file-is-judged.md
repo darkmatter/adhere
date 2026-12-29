@@ -4,13 +4,13 @@ title: "How a file is judged"
 
 1. **Split.** adhere splits the file into sections of whole statements, in runs
    of at most 30 lines.
-2. **Judge.** One request per file asks Jev, for each rule, how likely the file
-   is to break it.
+2. **Judge.** One request per file asks the [decision model](/adhere/providers/),
+   for each rule, how likely the file is to break it.
 3. **Locate.** A second request, only for rules above their threshold, asks
-   which section and lines break the rule, and whether Jev sees enough to
+   which section and lines break the rule, and whether the model sees enough to
    decide.
 
-A file too long for Jev's context is skipped and counted in the summary.
+A file too long for a request is skipped and counted in the summary.
 
 <details>
 <summary>The steps in detail</summary>
@@ -18,13 +18,13 @@ A file too long for Jev's context is skipped and counted in the summary.
 **Split.** adhere splits each file into sections of whole statements, such as
 its imports, constants, and functions, packed in order into runs of at most 30
 lines. A class or function longer than that splits into its methods or the
-statements of its body. Jev reads the file as these sections.
+statements of its body. The model reads the file as these sections.
 
 **Judge: one request per file.**
 
 - The state is `code`, the file's sections under their numbers from 1, as
   `{ code: { "1": "…", "2": "…" } }`, without their comments (see
-  [Comments](/adhere/comments-and-suppressions/#comments)), beside what the config [`reads`](/adhere/state-hooks/#what-jev-reads).
+  [Comments](/adhere/comments-and-suppressions/#comments)), beside what the config [`reads`](/adhere/state-hooks/#what-the-model-reads).
 - Each rule is one `noul` (yes/no probability) question that carries the rule's
   description and details, and its code under its words, `must` and `never`, or
   a guideline's `should` and `should_not`. It asks whether the file diverges
@@ -61,9 +61,10 @@ its threshold.** Per flagged rule:
   services, or configuration do beyond what it shows. It yields the `context`
   score and its warning.
 
-**Limits.** Jev reads at most 32k tokens of state and one question together, and
-64k tokens in a request. adhere estimates tokens from the JSON it sends, at
-about three bytes a token, and leaves 1k of room for what Jev wraps around it.
+**Limits.** adhere sizes its requests for Jev, whichever model it asks: at most
+32k tokens of state and one question together, and 64k tokens in a request. It
+estimates tokens from the JSON it sends, at about three bytes a token, and
+leaves 1k of room for what Jev wraps around it.
 
 - When a file's questions would not fit in one request, they are split across
   several.
@@ -74,7 +75,9 @@ about three bytes a token, and leaves 1k of room for what Jev wraps around it.
   the request too large, in which case the file is skipped and counted in the
   summary. A file with more than 255 code sections is also skipped, and the rest
   of the run goes on.
-- A file is also skipped when Jev itself counts it as over its context. Text
-  denser than the estimate, such as CJK, can cause that.
+- A file is also skipped when the provider reports it as over the model's
+  context. Text denser than the estimate, such as CJK, can cause that. Where a
+  provider can't tell that from another refusal, the run stops: see
+  [Providers](/adhere/providers/#openrouter).
 
 </details>

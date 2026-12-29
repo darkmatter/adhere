@@ -24,7 +24,7 @@ Estimates cover only code and workspace-package context; symbol/reference input,
 - It asks only when stdin and stdout are terminals, and only when there is
   something to send. `--yes` sends without asking.
 - The cost is adhere's estimate of the input tokens times the model's price.
-  Jev charges only for input tokens: $0.042 a million for `jev-latest`, per
+  Jev, the default, charges only for input tokens: $0.042 a million for `jev-latest`, per
   [TypeSafe AI's models page](https://docs.typesafe.ai/models) in
   September 2026. When type awareness is enabled, the estimate leaves out
   `symbols` and `references`, which adhere reads as it sends each file, so a
@@ -95,21 +95,21 @@ still opens every JavaScript and TypeScript file, for its imports.
 
 ## Flags
 
-| Flag                                                     | What it does                                                                                                                                         |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--type <code or transcript>`                            | What to judge: `code`, the default, or a transcript on stdin. See [Checking agent transcripts](/adhere/checking-transcripts/).                       |
-| `--hook`                                                 | With `--type transcript`, answer a Claude Code or Codex hook. See [As an agent hook](/adhere/checking-transcripts/#as-an-agent-hook).                |
-| `--preset <names>`                                       | Add built-in rule sets, or their topics. The config becomes optional. See [Presets](/adhere/presets/).                                               |
-| `--threshold <0 to 1>`                                   | Replace the config's threshold. Per-rule thresholds still apply.                                                                                     |
-| `--sufficiency-threshold <0 to 1>`                       | Replace the config's `sufficiencyThreshold`: a finding warns when its `context` is below it.                                                         |
-| `--type-aware`                                           | Add the compiler's `symbols` and `references`, including bundled rules that declare them. See [What Jev reads](/adhere/state-hooks/#what-jev-reads). |
-| `--yes`, `-y`                                            | Send the requests without asking first.                                                                                                              |
-| `--limit <files>`, `--rpm <requests>`, `--filter <glob>` | Bound how many files a run judges, how fast it sends, and which files it judges. See [Limiting a run](#limiting-a-run).                              |
-| `--deny-warnings`                                        | Fail on warnings as well as errors.                                                                                                                  |
-| `--log-level <level>`                                    | Log the run's work on stderr. See [Logging a run](#logging-a-run).                                                                                   |
-| `--json`, `--md`                                         | Write one JSON or Markdown file per violated rule to `.adhere/reports/`.                                                                             |
-| `--stdout`                                               | Print one combined report instead of files; use with `--json` or `--md`.                                                                             |
-| `--github`                                               | Print GitHub Actions annotations for code findings.                                                                                                  |
+| Flag                                                     | What it does                                                                                                                                                     |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--type <code or transcript>`                            | What to judge: `code`, the default, or a transcript on stdin. See [Checking agent transcripts](/adhere/checking-transcripts/).                                   |
+| `--hook`                                                 | With `--type transcript`, answer a Claude Code or Codex hook. See [As an agent hook](/adhere/checking-transcripts/#as-an-agent-hook).                            |
+| `--preset <names>`                                       | Add built-in rule sets, or their topics. The config becomes optional. See [Presets](/adhere/presets/).                                                           |
+| `--threshold <0 to 1>`                                   | Replace the config's threshold. Per-rule thresholds still apply.                                                                                                 |
+| `--sufficiency-threshold <0 to 1>`                       | Replace the config's `sufficiencyThreshold`: a finding warns when its `context` is below it.                                                                     |
+| `--type-aware`                                           | Add the compiler's `symbols` and `references`, including bundled rules that declare them. See [What the model reads](/adhere/state-hooks/#what-the-model-reads). |
+| `--yes`, `-y`                                            | Send the requests without asking first.                                                                                                                          |
+| `--limit <files>`, `--rpm <requests>`, `--filter <glob>` | Bound how many files a run judges, how fast it sends, and which files it judges. See [Limiting a run](#limiting-a-run).                                          |
+| `--deny-warnings`                                        | Fail on warnings as well as errors.                                                                                                                              |
+| `--log-level <level>`                                    | Log the run's work on stderr. See [Logging a run](#logging-a-run).                                                                                               |
+| `--json`, `--md`                                         | Write one JSON or Markdown file per violated rule to `.adhere/reports/`.                                                                                         |
+| `--stdout`                                               | Print one combined report instead of files; use with `--json` or `--md`.                                                                                         |
+| `--github`                                               | Print GitHub Actions annotations for code findings.                                                                                                              |
 
 ## GitHub pull request annotations
 
@@ -184,8 +184,10 @@ Three flags bound what a run does:
   path order. The rest wait. Since judgments are cached, the next run with the
   same limit picks up where this one stopped. `--limit 0` shows the plan and
   sends nothing. It counts files, not requests: one file can take several.
-- **`--rpm <requests>`** sends at most that many requests to Jev a minute,
+- **`--rpm <requests>`** sends at most that many requests to the model a minute,
   evenly spaced, retries included. The plan says about how long they take.
+  `cloudflare` sends a request of more than 64 questions as several, counted as
+  one.
 - **`--filter <glob>`** judges only the files whose path from the working
   directory matches, such as `src/**` or `**/*.service.ts`. Wrap a glob in
   single quotes so the shell does not expand it. Repeat the flag for more
@@ -200,7 +202,7 @@ adhere lint --filter 'packages/api/**' --filter '!**/generated/**' --limit 100 -
 `--log-level` logs the run's work on stderr:
 
 - **`debug`** logs the config it loaded, how many paths it listed, and how many
-  of them it reads. It logs each request to Jev, with the file it is for, about
+  of them it reads. It logs each request to the model, with the file it is for, about
   how many tokens it carries, and how long it took. A failed attempt is logged
   even when a retry hides it, with the HTTP status, Cloudflare's Ray ID, and
   the start of what the API said.

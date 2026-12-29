@@ -36,14 +36,14 @@ adhere skill fix | claude -p --dangerously-skip-permissions
 
 Both turn off the agent's own permission checks, which suits a runner thrown
 away after the job. To keep Codex in its sandbox, let the sandbox reach
-`api.typesafe.ai`:
+`api.typesafe.ai`, or your [provider](/adhere/providers/)'s host:
 
 ```sh
 adhere skill fix | codex exec --sandbox workspace-write \
   -c sandbox_workspace_write.network_access=true -c approval_policy=never
 ```
 
-- Set `TYPESAFE_API_KEY` from a secret.
+- Set `TYPESAFE_API_KEY`, or your provider's key, from a secret.
 - The agent adds no `adhere-ignore` comments or `@adhere` notes unless
   `ADHERE_ALLOW_SUPPRESSIONS=1` is set in its environment, as in
   `adhere skill fix | ADHERE_ALLOW_SUPPRESSIONS=1 codex exec --yolo`. It then

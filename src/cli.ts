@@ -156,14 +156,14 @@ const preset = Flag.String("preset").pipe(
 const threshold = Flag.Finite("threshold").pipe(
   Flag.optional,
   Flag.withDescription(
-    "Report a rule when Jev's probability is above this value, 0 to 1. Replaces the config's threshold; per-rule thresholds still apply.",
+    "Report a rule when the model's probability is above this value, 0 to 1. Replaces the config's threshold; per-rule thresholds still apply.",
   ),
 );
 
 const sufficiencyThreshold = Flag.Finite("sufficiency-threshold").pipe(
   Flag.optional,
   Flag.withDescription(
-    "Warn on a finding when Jev's probability that the file shows enough to decide it is below this value, 0 to 1. Replaces the config's sufficiencyThreshold; the default is 0.6.",
+    "Warn on a finding when the model's probability that the file shows enough to decide it is below this value, 0 to 1. Replaces the config's sufficiencyThreshold; the default is 0.6.",
   ),
 );
 
@@ -191,7 +191,7 @@ const rpm = Flag.Int("rpm").pipe(
     (requests) => `--rpm is a number of requests a minute, more than 0, not ${requests}.`,
   ),
   Flag.optional,
-  Flag.withDescription("Send at most this many requests to Jev a minute, evenly spaced."),
+  Flag.withDescription("Send the model at most this many requests a minute, evenly spaced."),
 );
 
 const filter = Flag.String("filter").pipe(
@@ -589,7 +589,7 @@ export const validateCommand = Command.make("validate", { preset, both }, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Load the config, rule files, and presets the way lint does, check each rule's wording against the docs' rule writing tips, report the rules lint's linter check flags, then ask Jev whether any two rules that apply to the same files contradict each other.",
+    "Load the config, rule files, and presets the way lint does, check each rule's wording against the docs' rule writing tips, report the rules lint's linter check flags, then ask the model whether any two rules that apply to the same files contradict each other.",
   ),
   Command.provide((input) => validateLayer({ presets: input.preset, both: input.both })),
 );
@@ -1143,7 +1143,9 @@ export const postinstallCommand = Command.make("postinstall", {}, () =>
 
 /** The whole CLI. Bare `adhere` prints its help. */
 export const cli = Command.make("adhere").pipe(
-  Command.withDescription("Lint a repository against the rules in .adhere/rules/, judged by Jev."),
+  Command.withDescription(
+    "Lint a repository against the rules in .adhere/rules/, judged by a decision model: TypeSafe AI's Jev, unless the config names another provider.",
+  ),
   Command.withExamples([
     {
       command: "adhere init",
@@ -1151,7 +1153,7 @@ export const cli = Command.make("adhere").pipe(
     },
     {
       command: "adhere validate",
-      description: "Check the rules' wording, and ask Jev whether any contradict",
+      description: "Check the rules' wording, and ask the model whether any contradict",
     },
     { command: "adhere login", description: "Save your TypeSafe AI API key for later runs" },
     { command: "adhere lint", description: "Audit the working directory" },
