@@ -4,7 +4,8 @@ title: "Writing good rules"
 
 The [eval](https://github.com/darkmatter/adhere/blob/main/eval/README.md#studies) measured how Jev reads a rule, on the
 presets and on other repos, to catch the most violations with the fewest false
-positives. It has every study. These are its lessons for writing a rule.
+positives. It has every study. These are its lessons for writing a rule. All were
+learned on Jev, adhere's default model; another model may read a rule differently.
 
 ## Rule writing tips
 
@@ -45,12 +46,12 @@ positives. It has every study. These are its lessons for writing a rule.
   ([study](https://github.com/darkmatter/adhere/blob/main/eval/studies/presets.md)). Warning below a context of 0.7 marked one
   finding in five, and those were real about half the time, where the rest were
   real three times in four ([study](https://github.com/darkmatter/adhere/blob/main/eval/studies/sufficiency.md)). Make such a
-  rule a warning, or give Jev the fact with
-  [`typeAware` or workspace `reads`](/adhere/state-hooks/#what-jev-reads), an
+  rule a warning, or give the model the fact with
+  [`typeAware` or workspace `reads`](/adhere/state-hooks/#what-the-model-reads), an
   [`appendState`](/adhere/state-hooks/#state-hooks) hook, or an `@adhere` note.
 - **Jev believes comments.** Eight of nine real violations of the
   idempotent-delete rule carried a comment wrongly saying they were fine, and
   scored 0.31 to 0.62, while without comments all nine scored 0.81 or more
   ([study](https://github.com/darkmatter/adhere/blob/main/eval/studies/idempotent-delete.md)). That is why adhere takes
-  comments out. A fact Jev needs, such as an exemption, goes in an `@adhere`
+  comments out. A fact the model needs, such as an exemption, goes in an `@adhere`
   note, which stays ([study](https://github.com/darkmatter/adhere/blob/main/eval/studies/comments.md)).

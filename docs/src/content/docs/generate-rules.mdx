@@ -8,7 +8,7 @@ import Walkthrough from "../../components/Walkthrough.astro";
 effective rules that actually make a difference.
 
 `adhere rules create` will launch the rule creator - an iterative workflow which
-leverages both Jev + whatever local coding agent you have available (claude, codex, omp)
+leverages both the decision model + whatever local coding agent you have available (claude, codex, omp)
 in order to build the highest quality rules possible. We've done a lot of testing and have found that
 the wording of the rule itself almost entirely determines the results you'll get out
 of them.
@@ -45,7 +45,7 @@ tells you:
 - whether the rule belongs to this project or the shared repo
 - three names to choose from
 - what kind of rule it should be (see [below](#what-kind-of-rule))
-- what context Jev needs to judge it, declared on the rule as `reads`
+- what context the model needs to judge it, declared on the rule as `reads`
 
 ### Judge real examples
 
@@ -125,10 +125,10 @@ A project plugin lands in `.adhere/oxlint/` as `.mjs` files; add the printed
 `jsPlugins` entry to your lint config. A shared plugin goes in
 `oxlint/plugins/` and is registered in `oxlint/rules.json`.
 
-**A `RULE.md`**, for a convention Jev can judge from the file and the context
+**A `RULE.md`**, for a convention the model can judge from the file and the context
 the rule `reads`.
 
-**A [`RULE.ts`](/adhere/rule-format/#rules-as-typescript-files)**, when Jev
+**A [`RULE.ts`](/adhere/rule-format/#rules-as-typescript-files)**, when the model
 needs state that neither the file nor that context shows. adhere imports and
 runs it only after you approve it. If its checks find problems, you choose
 whether to write it anyway.

@@ -1,8 +1,8 @@
 {
   "name": "@drkmttr/adhere",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "private": false,
-  "description": "Lints a repository against the rules in .adhere/, judged by Jev.",
+  "description": "A linter for non-deterministic rules, judged by the decision model you choose.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,33 +40,33 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.2",
     "mdast-util-from-markdown": "^2.1.0"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.1.4",
+    "@effect/platform-bun": "4.2.2",
     "@types/bun": "^1.4.2",
     "@types/node": "^26.0.0",
     "release-it": "^21.1.0",
-    "typescript": "7.1.0-dev.20261114.1",
+    "typescript": "7.1.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
     "vite-plus": "1.6.0",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "overrides": {
-    "@effect/platform-node-shared": "4.1.4",
+    "@effect/platform-node-shared": "4.2.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.4",
+      "version": "1.5.0",
       "onFail": "download"
     },
     "runtime": {
       "name": "node",
-      "version": "26.13.1",
+      "version": "26.15.1",
       "onFail": "download"
     }
   },

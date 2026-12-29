@@ -4,7 +4,7 @@ title: "Install"
 
 The standalone executable needs neither Node nor Bun and runs inside or outside
 a repo. It does not include the TypeScript compiler, so use the
-[npm package](#npm-package) for [type-aware audits](/adhere/state-hooks/#what-jev-reads).
+[npm package](#npm-package) for [type-aware audits](/adhere/state-hooks/#what-the-model-reads).
 
 ## Homebrew (macOS and Linux)
 
@@ -61,9 +61,10 @@ With npm or pnpm, add it the same way and run `npm exec adhere` or
 `pnpm exec adhere`. The package is `@drkmttr/adhere`: `adhere` on npm is an
 unrelated package.
 
-- adhere sends each file it judges to Jev at `api.typesafe.ai`, with what it
-  [reads](/adhere/state-hooks/#what-jev-reads) beside it, authenticated with a
-  TypeSafe AI API key.
+- By default, adhere sends each file it judges to TypeSafe AI's Jev at
+  `api.typesafe.ai`, with what it [reads](/adhere/state-hooks/#what-the-model-reads)
+  beside it, authenticated with a TypeSafe AI API key. A config can name
+  [another model](/adhere/providers/) to ask instead.
 
 ## uv, for `adhere loops`
 

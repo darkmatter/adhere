@@ -75,8 +75,8 @@ const port: number = Number(process.env.PORT);
 - A rule with only a `never` block suits a rule with no single correct form to
   show, such as a hand-rolled retry loop or an error caught and dropped.
 - Put neither kind of code in the other's place: code that must never be
-  written, under `must`, reads to Jev as the pattern to follow.
-- Prose around the code is the rule's details: Jev reads it after the
+  written, under `must`, reads to the model as the pattern to follow.
+- Prose around the code is the rule's details: the model reads it after the
   description, so use it to say why the rule holds or where it does not apply.
   The report shows the description alone.
 
@@ -206,10 +206,10 @@ include: {"names": ["*.ts", "*.tsx"]}
 ---
 ```
 
-| Key         | Jev is asked, of the code that breaks the rule | A finding stands when     |
-| ----------- | ---------------------------------------------- | ------------------------- |
-| `appliesTo` | whether any of it is as described              | Jev says yes to every one |
-| `excludeIf` | whether all of it is as described              | Jev says yes to none      |
+| Key         | The model is asked, of the code that breaks the rule | A finding stands when    |
+| ----------- | ---------------------------------------------------- | ------------------------ |
+| `appliesTo` | whether any of it is as described                    | it says yes to every one |
+| `excludeIf` | whether all of it is as described                    | it says yes to none      |
 
 The questions are about the code that breaks the rule, not the whole file, so a
 file with a real violation beside code an `excludeIf` describes keeps its
@@ -227,7 +227,7 @@ finding its matchers dropped, with their scores.
 A rule's directory can hold a `RULE.ts` instead of a `RULE.md`. It
 default-exports `defineRule({...})`, which takes the same fields as a config's
 inline rule. TypeScript adds what a `RULE.md` cannot have: a
-[state hook](/adhere/state-hooks/#state-hooks), which adds to what Jev reads for the rule, and
+[state hook](/adhere/state-hooks/#state-hooks), which adds to what the model reads for the rule, and
 [rule options](/adhere/state-hooks/#rule-options), which each project that uses the rule sets.
 
 A `RULE.ts` or an inline rule declares the same context with `reads`. The

@@ -3,7 +3,7 @@ title: "Cache"
 ---
 
 Project and preset judgments are cached in `.adhere/cache/`. **Commit it.** Every judgment is a
-paid request, and Jev's answers vary a little from run to run, so a committed
+paid request, and a model's answers can vary a little from run to run, so a committed
 cache gives everyone and CI the same findings without paying for them again,
 and a pull request changes the judgments of only the files it changes.
 
@@ -47,8 +47,8 @@ To keep the cache out of diffs, mark it as generated in `.gitattributes`:
 <details>
 <summary>How the cache is stored and pruned</summary>
 
-- `files/` holds Jev's answers by the content they are about. Each cache file
-  is named for the hash of a source file's content as Jev reads it, without
+- `files/` holds the model's answers by the content they are about. Each cache file
+  is named for the hash of a source file's content as the model reads it, without
   its comments.
 - Each answer sits under a fingerprint of the model and the rule: its text,
   its matchers, and its `appendState`'s source.

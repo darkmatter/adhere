@@ -67,7 +67,7 @@ adhere lint --type transcript --json < transcript.txt > report.json
 Any text works. The hook below writes each tool call as
 `TOOL CALL <tool>: <input>` and `RESULT: <output>`, and the agent's last
 message as `ASSISTANT: <message>`, so examples written that way look like
-what Jev reads.
+what the model reads.
 
 ## How a transcript is judged
 
@@ -79,9 +79,9 @@ rarely split.
 
 Each window is judged once, beside up to half a window of the text before it,
 so a closing "the tests pass" is judged with the run that showed it. A window
-costs one request, and one more when Jev finds something, to place it. A
-window too long for Jev even without the text before it is skipped, and the
-report counts it.
+costs one request, and one more when the model finds something, to place it. A
+window too long for a request even without the text before it is skipped, and
+the report counts it.
 
 ## As an agent hook
 
@@ -112,7 +112,7 @@ the hooks, delete the groups it added from the files it printed.
 
 Start Claude Code in the project root. Codex uses the Git root, or the
 session directory outside Git. Review and trust the hooks in Codex with
-`/hooks`. With no transcript rules, the hook exits 0 without calling Jev and records the raw turn locally (within `transcript.maxMb`).
+`/hooks`. With no transcript rules, the hook exits 0 without calling the model and records the raw turn locally (within `transcript.maxMb`).
 
 The installer registers all applicable events below, including `SubagentStop`.
 For a different set of events, use the manual examples below instead.
@@ -136,7 +136,7 @@ answer Claude Code and Codex read:
   text.
 - It exits 0 whatever it finds. When adhere itself fails, as on a missing API
   key, it exits 1, which does not block the agent: the turn goes on unchecked.
-- A window Jev could not judge is reported to you, not the agent.
+- A window the model could not judge is reported to you, not the agent.
 - The prompt and each tool call's input and output are cut to a quarter of a
   window, keeping their start and end.
 - Text the agent writes between tool calls never reaches a hook, so it is not
@@ -145,7 +145,7 @@ answer Claude Code and Codex read:
   for where it keeps the turn, so the hooks below run it from the project
   root.
 
-Each check makes the agent wait for Jev. A smaller `transcript.every` tells
+Each check makes the agent wait for the model. A smaller `transcript.every` tells
 the agent sooner, and costs more requests and more waiting.
 
 ### Claude Code
@@ -216,8 +216,8 @@ project's hooks only once you trust the project and review the hooks in
 ## Privacy and history
 
 A transcript holds whatever the agent read or ran, secrets included, and
-adhere sends it to Jev, or the configured provider, as it sends code. Only
-install the hook where that is acceptable.
+adhere sends it to TypeSafe AI, or the [provider](/adhere/providers/) the config
+names, as it sends code. Only install the hook where that is acceptable.
 
 Kept transcripts live in your user data directory outside the repository, at
 `$XDG_DATA_HOME/adhere/transcripts/<project>-<hash>/` (or
@@ -229,7 +229,7 @@ nothing in the repository unless the project opts into in-repo labeled excerpts.
 - **Raw transcripts (`transcripts/`):** kept up to `transcript.maxMb` MiB (50 by
   default; `0` keeps none), pruning the oldest turns first. Even when a project
   has no transcript rules yet, `adhere lint --type transcript` and `--hook` exit
-  0 without calling Jev and record the raw turn locally.
+  0 without calling the model and record the raw turn locally.
 - **Violations (`violations/`):** turns where a rule flagged a finding are kept
   separately and never pruned by `transcript.maxMb`.
 - **Labeled excerpts (`excerpts/`):** excerpts you judge during

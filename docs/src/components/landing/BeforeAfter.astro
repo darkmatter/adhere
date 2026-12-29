@@ -1,0 +1,311 @@
+---
+// Real findings, each with the code before and after its fix. The code is
+// trimmed, and names that would point to something internal are changed.
+import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
+
+const samples = [
+  {
+    tab: "Schedules",
+    rule: "effect/basics/repeat-with-a-schedule",
+    score: "0.98",
+    title: "A loop that sleeps becomes a schedule.",
+    note: "One check is a function of its own, and how often it runs is one value.",
+    found: { range: "3-4" },
+    fixed: { range: "4-7" },
+    before: `const awaitNewAccount = (api, baseline, closed) =>
+  Effect.gen(function* () {
+    for (let check = 0; check < CHECKS; check += 1) {
+      yield* Effect.sleep(Duration.seconds(3));
+      const accounts = yield* linkableAccounts(api).pipe(
+        Effect.orElseSucceed(() => []),
+      );
+      const added = accounts.find(
+        (each) => !baseline.has(each.teamId),
+      );
+      if (added !== undefined)
+        return { kind: "installed", account: added };
+      if (closed()) return { kind: "closed" };
+    }
+    return { kind: "timed-out" };
+  });`,
+    after: `// installCheck looks once, and fails if nothing is new yet.
+const awaitNewAccount = (api, baseline, closed) =>
+  installCheck(api, baseline, closed).pipe(
+    Effect.retry({
+      schedule: Schedule.spaced("3 seconds"),
+      times: CHECKS - 1,
+    }),
+    Effect.delay("3 seconds"),
+    Effect.orElseSucceed(() => ({ kind: "timed-out" })),
+  );`,
+  },
+  {
+    tab: "Errors",
+    rule: "effect/errors/errors-told-apart-by-tag",
+    score: "0.88",
+    title: "An error is told apart by its tag, not its text.",
+    note: "Rewording a message can no longer break the check.",
+    found: { range: "2-3" },
+    fixed: { range: "1-4,7" },
+    before: `const notBound = (error: FlagsUnavailable) =>
+  error.message === "not running in workerd" ||
+  error.message === "no FLAGS binding on this deployment";
+
+const binding = yield* flagsBinding.pipe(
+  Effect.catchIf(
+    (error) => development && notBound(error),
+    () => Effect.succeed(null),
+  ),
+);`,
+    after: `class FlagsUnbound extends Schema.TaggedError<FlagsUnbound>()(
+  "FlagsUnbound",
+  { message: Schema.String },
+) {}
+
+const binding = yield* flagsBinding.pipe(
+  Effect.catchTag("FlagsUnbound", ({ message }) =>
+    development
+      ? Effect.succeed(null)
+      : Effect.fail(unavailable(message)),
+  ),
+);`,
+  },
+  {
+    tab: "Services",
+    rule: "effect/services/operations-belong-to-services",
+    score: "0.88",
+    title: "Loose functions become a service.",
+    note: "Callers ask for RepositoryNotes, and no longer know what it is stored in.",
+    found: { range: "3,10" },
+    fixed: { range: "2-3,15-19" },
+    before: `export const readNotes = (repository: string) =>
+  Effect.gen(function* () {
+    const reader = yield* Store.Reader;
+    const stored = yield* reader.get(notesKey(repository));
+    // …
+  });
+
+export const writeNotes = (update: NotesUpdate) =>
+  Effect.gen(function* () {
+    const writer = yield* Store.Writer;
+    // …
+  });`,
+    after: `const make = Effect.gen(function* () {
+  const reader = yield* Store.Reader;
+  const writer = yield* Store.Writer;
+
+  const read = Effect.fn(function* (repository: string) {
+    const stored = yield* reader.get(notesKey(repository));
+    // …
+  });
+  const save = Effect.fn(function* (update: NotesUpdate) {
+    // …
+  });
+  return { read, save };
+});
+
+export class RepositoryNotes extends Context.Service<
+  RepositoryNotes, Effect.Success<typeof make>
+>()("app/RepositoryNotes") {
+  static readonly layer = Layer.effect(this, make);
+}`,
+  },
+  {
+    tab: "Tests",
+    rule: "effect/testing/tests-swap-layers",
+    score: "0.94",
+    title: "A test swaps a layer instead of patching a module.",
+    note: "The test replaces a service that TypeScript checks, not a file path.",
+    found: { range: "2-7" },
+    fixed: { range: "5-10" },
+    before: `const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock("./github-command.ts", () => ({
+  captureCommand: (args: string[]) =>
+    Effect.promise(() =>
+      execute("gh", args).then((result) => result.stdout),
+    ),
+}));
+import { captureGithubCase } from "./capture.ts";`,
+    after: `import { captureGithubCase } from "./capture.ts";
+import { GitHubCli } from "./GitHubCli.ts";
+
+const execute = vi.fn();
+const gitHubCli = Layer.succeed(GitHubCli, {
+  run: (args) =>
+    Effect.promise(() =>
+      execute("gh", args).then((result) => result.stdout),
+    ),
+});`,
+  },
+];
+---
+
+<div class="samples">
+  <p class="tagline">Before and after</p>
+  <div class="window">
+    <Tabs>
+      {
+        samples.map(({ tab, rule, score, title, note, found, fixed, before, after }) => (
+          <TabItem label={tab}>
+            <div class="finding">
+              <div>
+                <h3>{title}</h3>
+                <p>{note}</p>
+              </div>
+              <p class="rule">
+                <code>{rule}</code> confidence <span>{score}</span>
+              </p>
+            </div>
+            <div class="pair">
+              <figure class="before">
+                <figcaption>Before</figcaption>
+                <Code code={before} lang="ts" frame="none" del={found} />
+              </figure>
+              <figure class="after">
+                <figcaption>After</figcaption>
+                <Code code={after} lang="ts" frame="none" ins={fixed} />
+              </figure>
+            </div>
+          </TabItem>
+        ))
+      }
+    </Tabs>
+  </div>
+  <p class="source">
+    All four rules are in the <a href="/adhere/presets/">effect preset</a>. The code is trimmed, with
+    some names changed.
+  </p>
+</div>
+
+<style>
+  .samples {
+    width: 100%;
+    margin-top: 3rem;
+  }
+  .tagline {
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--dm-muted-foreground);
+  }
+  .window {
+    margin-top: 1rem;
+    overflow: hidden;
+    text-align: left;
+    border: 1px solid var(--dm-border);
+    border-radius: 0.75rem;
+    background: var(--dm-card);
+  }
+  /* The tabs are the window's title bar. */
+  .window :global([role="tablist"]) {
+    padding-inline: 0.75rem;
+    border-bottom: 1px solid var(--dm-border);
+  }
+  .window :global([role="tab"]) {
+    padding: 0.75rem;
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+    font-variation-settings: "opsz" 17.4;
+    box-shadow: none;
+  }
+  .window :global([role="tab"][aria-selected="true"]) {
+    font-weight: 500;
+    box-shadow: 0 1px 0 var(--dm-accent);
+  }
+  .window :global([role="tabpanel"]) {
+    margin-top: 0;
+  }
+  .finding {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+    padding: 1rem 1.5rem;
+    font-size: var(--sl-text-sm);
+    color: var(--dm-muted-foreground);
+  }
+  h3 {
+    margin-bottom: 0.25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    font-variation-settings: "opsz" 26.3;
+    line-height: var(--sl-line-height-headings);
+    color: var(--dm-foreground);
+  }
+  .rule {
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+  }
+  .rule code {
+    margin-right: 0.75rem;
+    color: var(--dm-error);
+  }
+  .rule span {
+    color: var(--dm-accent);
+  }
+  .pair {
+    display: grid;
+    border-top: 1px solid var(--dm-border);
+  }
+  figure {
+    min-width: 0;
+    margin: 0;
+    padding-block: 0.75rem;
+  }
+  figcaption {
+    padding-inline: 1.5rem;
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+  }
+  .before figcaption {
+    color: var(--dm-error);
+  }
+  .after figcaption {
+    color: var(--dm-accent);
+  }
+  .after {
+    border-top: 1px solid var(--dm-border);
+  }
+  .pair :global(.expressive-code) {
+    --ec-codePadInl: 1.5rem;
+    --ec-codeLineHt: 1.6;
+  }
+  /* Small enough that both columns fit without scrolling. */
+  .pair :global(.expressive-code pre > code) {
+    font-size: 0.78rem;
+  }
+  .source {
+    margin-top: 1rem;
+    font-size: var(--sl-text-sm);
+    color: var(--dm-muted-foreground);
+  }
+  .source a {
+    color: var(--dm-accent);
+  }
+
+  @media (min-width: 60rem) {
+    .pair {
+      grid-template-columns: 1fr 1fr;
+    }
+    .after {
+      border-top: 0;
+      border-left: 1px solid var(--dm-border);
+    }
+    /* Every panel takes the tallest one's height, so choosing a tab moves nothing below it. */
+    .window :global(starlight-tabs) {
+      display: grid;
+      grid-template: auto 1fr / minmax(0, 1fr);
+    }
+    .window :global([role="tabpanel"]) {
+      display: grid;
+      grid-area: 2 / 1;
+      grid-template: auto 1fr / minmax(0, 1fr);
+    }
+    .window :global([role="tabpanel"][hidden]) {
+      visibility: hidden;
+    }
+  }
+</style>

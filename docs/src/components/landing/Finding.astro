@@ -33,19 +33,19 @@ const html = `<span class="err">  × data/brand-ports</span>: A port must be a b
     background: var(--dm-card);
   }
   .finding :global(.err) {
-    color: oklch(70% 0.19 25);
+    color: var(--dm-error);
   }
   .finding :global(.ok),
   .finding :global(.mark) {
-    color: var(--dm-mint);
+    color: var(--dm-accent);
   }
   .finding :global(.dim) {
     color: var(--dm-muted-foreground);
   }
   .finding :global(.path) {
-    color: var(--dm-mint-light);
+    color: var(--dm-zinc-200);
   }
   .finding :global(.hint) {
-    color: oklch(82% 0.13 85);
+    color: var(--dm-hint);
   }
 </style>
