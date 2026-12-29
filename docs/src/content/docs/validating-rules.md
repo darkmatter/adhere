@@ -13,13 +13,13 @@ adhere validate --preset effect  # your rules beside a preset's
   [rule writing tips](/adhere/writing-good-rules/#rule-writing-tips) recommend, with its file and what
   differs.
 - **The linter check.** While `lint` judges a file against one of your rules,
-  it also asks Jev whether a linter or type checker could decide the rule
+  it also asks the model whether a linter or type checker could decide the rule
   exactly. It stops after 10 files per rule, and `validate` reports a rule once
   it has all 10 answers. A rule flagged on 7 or more of them probably belongs in
   a regular linter. One flagged on 3 to 6 reads differently from file to file:
   make its description say more precisely what it applies to. Preset rules are
   left out.
-- **Contradictions.** It asks Jev about each pair of rules that apply to the
+- **Contradictions.** It asks the model about each pair of rules that apply to the
   same files. When there is such a pair, it needs the API key, as `lint` does.
 
 Wording and the linter check are advice and never fail `validate`. A

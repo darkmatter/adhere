@@ -31,15 +31,15 @@ Found 1 error.
 42 files, 3 judged, 39 cached.
 ```
 
-| Part               | What it tells you                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `×` or `⚠`         | `×` marks an error. `⚠`, in amber, marks a warning from a rule whose `level` is `warning`. Only errors fail the run.                       |
-| `data/brand-ports` | The rule's id, then its description. A preset rule's id starts with the preset's name, as in `effect/basics/gen-for-sequencing`.           |
-| `confidence`       | Jev's probability that the file breaks the rule.                                                                                           |
-| `context`          | Jev's probability that it sees enough to decide that.                                                                                      |
-| The excerpt        | The section of the file Jev points at. When Jev names one line, it is underlined. When it names several, a bar beside the code marks them. |
-| `hint:`            | The rule's code that must be written. A rule with only code that must never be written shows that code instead, labeled `never:`.          |
-| The legend         | Under the last finding: each score's threshold, between its red range and its green range.                                                 |
+| Part               | What it tells you                                                                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `×` or `⚠`         | `×` marks an error. `⚠`, in amber, marks a warning from a rule whose `level` is `warning`. Only errors fail the run.                                                                   |
+| `data/brand-ports` | The rule's id, then its description. A preset rule's id starts with the preset's name, as in `effect/basics/gen-for-sequencing`.                                                       |
+| `confidence`       | The model's probability that the file breaks the rule.                                                                                                                                 |
+| `context`          | The model's probability that it sees enough to decide that.                                                                                                                            |
+| The excerpt        | The section of the file the model points at. When the model names one line, it is underlined. When it names several, a bar beside the code marks them.                                 |
+| `hint:`            | The rule's code that must be written. A rule with only code that must never be written shows that code instead, labeled `never:`.                                                      |
+| The legend         | Under the last finding: each score's threshold, between its red range and its green range. It names the model that answered: Jev, or the one your [provider](/adhere/providers/) asks. |
 
 **Score colors.** On a terminal, each score is colored by where it sits around
 its threshold. The legend shows each color's range:
@@ -51,10 +51,10 @@ its threshold. The legend shows each color's range:
   only the legend shows that range. A red `context` marks the finding to doubt
   first.
 
-**Low context.** Jev sees the file and what adhere [reads](/adhere/state-hooks/#what-jev-reads)
-beside it, not your whole repo, so adhere also asks Jev whether that shows
+**Low context.** The model sees the file and what adhere [reads](/adhere/state-hooks/#what-the-model-reads)
+beside it, not your whole repo, so adhere also asks the model whether that shows
 enough to decide the rule at all: the `context` score. When `context` is below
-the sufficiency threshold, 0.6 by default, Jev needs more than it sees, and the
+the sufficiency threshold, 0.6 by default, the model needs more than it sees, and the
 finding carries a warning:
 
 ```text
@@ -66,6 +66,6 @@ finding carries a warning:
 - On the eval, most findings with this warning were false, compared with about
   one in five of all findings ([study](https://github.com/darkmatter/adhere/blob/main/eval/studies/sufficiency.md)). Check what
   the code relies on outside the file before acting on such a finding.
-- Give Jev a fact it lacks with an `@adhere` note (see [Comments](/adhere/comments-and-suppressions/#comments)).
+- Give the model a fact it lacks with an `@adhere` note (see [Comments](/adhere/comments-and-suppressions/#comments)).
 - Change the threshold with `sufficiencyThreshold` in the config, or with
   `--sufficiency-threshold` for one run.

@@ -10,7 +10,7 @@ export default defineConfig({
     starlight({
       plugins: [starlightLinksValidator()],
       title: "adhere",
-      description: "A linter for non-deterministic rules. Powered by TypeSafe AI.",
+      description: "A linter for non-deterministic rules.",
       favicon: "/favicon.svg",
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/darkmatter/adhere" }],
       editLink: { baseUrl: "https://github.com/darkmatter/adhere/edit/main/docs/" },

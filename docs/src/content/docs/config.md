@@ -4,7 +4,7 @@ title: "Config"
 
 A config file is optional. Without one, adhere reads personal rules,
 `.adhere/rules/` and any `--preset`. A config names presets, sets the model,
-the thresholds, and what Jev reads, or gives rules inline. Put it in the
+the thresholds, and what the model reads, or gives rules inline. Put it in the
 working directory of the repo being audited, at one of these paths (keep one):
 
 - `.adhere/config.ts`, the default, next to the rules
@@ -72,15 +72,15 @@ Every key, grouped by what it changes:
 
 **Thresholds**
 
-- `threshold` — default: `0.8`. Report a rule when Jev's probability is above
+- `threshold` — default: `0.8`. Report a rule when the model's probability is above
   this.
-- `sufficiencyThreshold` — default: `0.6`. Below it, a finding warns that Jev
+- `sufficiencyThreshold` — default: `0.6`. Below it, a finding warns that the model
   may not see enough to decide.
 
-**What Jev reads**
+**What the model reads**
 
-- `reads` — default: `["workspacePackages"]`. The workspace context Jev
-  reads. See [What Jev reads](/adhere/state-hooks/#what-jev-reads).
+- `reads` — default: `["workspacePackages"]`. The workspace context the model
+  reads. See [What the model reads](/adhere/state-hooks/#what-the-model-reads).
   A project's own rule may declare the context it needs; that declaration
   does not enable anything, and lint warns when the config does not enable
   it.
@@ -88,7 +88,7 @@ Every key, grouped by what it changes:
   `references`, as `--type-aware` does. Without it, a bundled rule that
   declares either is left out of the run rather than judged with less
   context; a project's own rule still runs and warns.
-- `includeComments` — default: `false`. Send every comment to Jev. See
+- `includeComments` — default: `false`. Send every comment to the model. See
   [Comments](/adhere/comments-and-suppressions/#comments).
 - `maxSymbolDocumentationLength` — default: `256`. Maximum characters of each
   symbol's combined documentation and JSDoc tags, before `maxSymbolLength`

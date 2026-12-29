@@ -159,7 +159,7 @@ export const Rule = Schema.Struct({
   }),
   details: Schema.optionalKey(Schema.String).annotate({
     description:
-      "What the description leaves out, such as why the rule holds or where it does not: in a `RULE.md`, the prose around its code. Jev reads it after the description, as part of the rule; the report shows the description alone.",
+      "What the description leaves out, such as why the rule holds or where it does not: in a `RULE.md`, the prose around its code. The model reads it after the description, as part of the rule; the report shows the description alone.",
   }),
   must: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -195,11 +195,11 @@ export const Rule = Schema.Struct({
   }),
   appliesTo: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
     description:
-      "Where the rule applies, each a description of code that breaks it: Jev is asked of each whether any code that breaks the rule is as it describes, and a finding stands only when it says yes to every one.",
+      "Where the rule applies, each a description of code that breaks it: the model is asked of each whether any code that breaks the rule is as it describes, and a finding stands only when it says yes to every one.",
   }),
   excludeIf: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
     description:
-      "Where the rule does not apply: Jev is asked of each whether all the code that breaks the rule is as it describes, and a yes to any drops the finding.",
+      "Where the rule does not apply: the model is asked of each whether all the code that breaks the rule is as it describes, and a yes to any drops the finding.",
   }),
   reads: Schema.optionalKey(Reads).annotate({
     description:
@@ -212,7 +212,7 @@ export const Rule = Schema.Struct({
     }),
   ).annotate({
     description:
-      "A hook on the state Jev reads for the rule, in a rule written in TypeScript (see `AppendState`). The rule's questions go in requests of their own, so only they read what it adds.",
+      "A hook on the state the model reads for the rule, in a rule written in TypeScript (see `AppendState`). The rule's questions go in requests of their own, so only they read what it adds.",
   }),
   options: Schema.optionalKey(
     Schema.declare((value: unknown): value is Schema.Decoder<unknown> => Schema.isSchema(value), {
@@ -221,7 +221,7 @@ export const Rule = Schema.Struct({
     }),
   ).annotate({
     description:
-      "The settings a rule written in TypeScript takes, as an Effect Schema, set under the rule's id in a config's `overrides`, as `options`. A key the schema does not make optional must be set. Jev reads the decoded settings as `options`, in requests of the rule's own.",
+      "The settings a rule written in TypeScript takes, as an Effect Schema, set under the rule's id in a config's `overrides`, as `options`. A key the schema does not make optional must be set. The model reads the decoded settings as `options`, in requests of the rule's own.",
   }),
 })
   .check(
@@ -318,7 +318,7 @@ export const AdhereConfig = Schema.Struct({
   }),
   sufficiencyThreshold: Schema.optionalKey(Schema.Finite).annotate({
     description:
-      "Below this, Jev's probability that a file shows enough to decide a finding's rule adds a warning to the finding: check what the code relies on outside the file. Defaults to 0.6.",
+      "Below this, the model's probability that a file shows enough to decide a finding's rule adds a warning to the finding: check what the code relies on outside the file. Defaults to 0.6.",
   }),
   presets: Schema.Array(Schema.Literals(presetNames))
     .pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
@@ -361,7 +361,7 @@ export const AdhereConfig = Schema.Struct({
   }),
   includeComments: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Whether Jev reads every comment, for rules about comments. By default comments are taken out, since a comment changes nothing a file does, but for the notes that say `@adhere`.",
+      "Whether the model reads every comment, for rules about comments. By default comments are taken out, since a comment changes nothing a file does, but for the notes that say `@adhere`.",
   }),
   transcript: Schema.optionalKey(
     Schema.Struct({

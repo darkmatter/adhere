@@ -1,7 +1,7 @@
 <div align="center">
 <h1>adhere</h1>
   <br/>
-  <sup>A linter for non-deterministic rules. Powered by TypeSafe AI.</sup><br><br/>
+  <sup>A linter for non-deterministic rules.</sup><br><br/>
   <a href="https://dm.sh/adhere/"><img src="https://img.shields.io/website?url=https%3A%2F%2Fdm.sh%2Fadhere%2Fgetting-started%2F&up_message=healthy&logo=readme&logoColor=%23dddddd&label=docs&labelColor=%23000000" /></a>
   &nbsp;
   <img src="https://img.shields.io/npm/dm/%40drkmttr%2Fadhere?style=flat&logo=github&labelColor=%23181926&color=%23000000" />
@@ -44,17 +44,19 @@ export async function findRestaurants(zipCode: string) {
 ```
 ````
 
-adhere asks [Jev](https://typesafe.ai), TypeSafe AI's System One model, whether
-each file breaks each rule which returns a calibrated probability. adhere
-reports each rule whose probability is above a threshold, and shows the part of
-the file Jev points at. The report looks like Oxlint's:
+adhere asks a decision model whether each file breaks each rule. The model
+answers with a probability. adhere reports each rule whose probability is above
+a threshold, and shows the part of the file the model points at. It asks
+TypeSafe AI's [Jev](https://typesafe.ai) by default, or OpenAI's, Cloudflare's,
+or one on OpenRouter: see [Providers](https://dm.sh/adhere/providers/). The
+report looks like Oxlint's:
 
 ![adhere lint demo](https://github.com/darkmatter/adhere/raw/main/eval/demo.gif)
 
 Rules a normal linter can check exactly, such as a banned import or a type
 error, belong in that linter.
-[`adhere validate`](https://dm.sh/adhere/validating-rules/) lists the rules Jev
-thinks a linter could check, and finds rules that contradict each other.
+[`adhere validate`](https://dm.sh/adhere/validating-rules/) lists the rules the
+model thinks a linter could check, and finds rules that contradict each other.
 
 ## Get started
 

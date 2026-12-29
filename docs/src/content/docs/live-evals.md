@@ -15,7 +15,7 @@ rule and the changed one side by side, and compare what each flags.
    amber and never fail the run, so the experiment can sit in the repo, and in
    CI, while you watch it.
 3. Change the copy: its description, its examples, its `appliesTo` or
-   `excludeIf`. To try giving Jev more to read, make the copy a `RULE.ts` with
+   `excludeIf`. To try giving the model more to read, make the copy a `RULE.ts` with
    an [`appendState`](/adhere/state-hooks/#state-hooks) hook.
 4. Run `adhere lint`, or `adhere lint --filter '<glob>'` to try it on part of
    the repo first, and compare the two rules' findings on the same files.

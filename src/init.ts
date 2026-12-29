@@ -140,10 +140,10 @@ export const handle = (id: string) =>
 const sharedReadme = (org: string, repo: string) => `# ${repo}
 
 Shared [adhere](https://github.com/darkmatter/adhere) rules and lint settings
-for ${org}'s repositories. \`.adhere/rules/\` holds the rules Jev judges files
-against, \`.adhere/instructions/\` holds instruction files for \`AGENTS.md\`, and
-\`oxlint/\` is a plain ESM Oxlint config package for rules a linter can check
-exactly.
+for ${org}'s repositories. \`.adhere/rules/\` holds the rules a decision model
+judges files against, \`.adhere/instructions/\` holds instruction files for
+\`AGENTS.md\`, and \`oxlint/\` is a plain ESM Oxlint config package for rules a
+linter can check exactly.
 
 ## Use these rules
 
@@ -227,7 +227,7 @@ Add a directory under \`.adhere/rules/<topic>/\` with the rule in a \`RULE.md\`;
 its path is the rule's id. See
 [Rules as Markdown files](https://dm.sh/adhere/rule-format/#rules-as-markdown-files)
 and the [rule writing tips](https://dm.sh/adhere/writing-good-rules/#rule-writing-tips).
-\`adhere validate\` checks each rule's wording and asks Jev whether any two
+\`adhere validate\` checks each rule's wording and asks the model whether any two
 contradict. CI runs it on every push to main and every pull request.
 
 ## Add a lint setting or plugin

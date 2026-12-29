@@ -4,7 +4,8 @@ title: "Getting Started"
 
 Install the executable (see [Install](/adhere/install/)) and save your TypeSafe AI API
 key once (see [Login](/adhere/install/#login)), then try the built-in presets on your code
-before you write a rule of your own. The executable runs in any directory:
+before you write a rule of your own. adhere asks TypeSafe AI's Jev unless a config names
+[another model](/adhere/providers/). The executable runs in any directory:
 
 ```sh
 adhere login
@@ -19,7 +20,7 @@ To set up rules of your own in a repo:
 
 ```sh
 adhere init                # config, tsconfig, two example rules, and the dev dependency
-bun run adhere validate    # check your rules' wording, and ask Jev whether any contradict
+bun run adhere validate    # check your rules' wording, and ask the model whether any contradict
 bun run adhere lint        # audit the working directory
 git add .adhere            # commit the rules, and the judgments they cost
 ```
@@ -42,7 +43,7 @@ After that, using adhere is a short loop:
    entirely by how well you write your rules. Your effort should be mostly spent on improving your rules.
 3. **Run `adhere lint`.** It says what it found and what judging takes, and
    asks before it sends anything: see [Running lint](/adhere/running-lint/).
-4. **Read the findings.** Each finding names the rule, Jev's probability, and
+4. **Read the findings.** Each finding names the rule, the model's probability, and
    the lines it points at: see [Reading the report](/adhere/reading-the-report/).
 5. **Fix the code, the rule, or neither.** A wrong finding is usually the
    rule's wording reaching too far: see

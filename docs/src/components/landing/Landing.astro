@@ -5,11 +5,12 @@ import Samples from "./Samples.astro";
 ---
 
 <section class="a not-content">
-  <p class="eyebrow">powered by TypeSafe AI</p>
+  <p class="eyebrow">a linter for non-deterministic rules</p>
   <h2 class="headline">Lint the rules your linter can't.</h2>
   <p class="sub">
-    Write a rule in Markdown, with code that shows it. adhere asks Jev whether each file breaks
-    it, and reports what Jev is confident about, in a report that reads like Oxlint's.
+    Write a rule in Markdown, with code that shows it. adhere asks a decision model whether each
+    file breaks it, and reports what the model is confident about, in a report that reads like
+    Oxlint's.
   </p>
 
   <div class="install">
@@ -38,7 +39,12 @@ import Samples from "./Samples.astro";
     </li>
     <li>
       <strong>Scores, not guesses.</strong>
-      Jev answers with a calibrated probability. Only findings above the threshold are reported.
+      The model answers with a probability. Only findings above the threshold are reported.
+    </li>
+    <li>
+      <strong>Any decision model.</strong>
+      TypeSafe AI's Jev by default, or OpenAI's, Cloudflare's, or one on{" "}
+      <a href="/adhere/providers/">OpenRouter</a>.
     </li>
     <li>
       <strong>CI pays for the diff.</strong>
@@ -199,6 +205,9 @@ import Samples from "./Samples.astro";
     font-weight: 600;
     font-variation-settings: "opsz" 19.2;
     color: var(--dm-foreground);
+  }
+  .facts a {
+    color: var(--dm-accent);
   }
   .facts code {
     font-family: var(--__sl-font-mono);

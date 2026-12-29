@@ -2,14 +2,14 @@
 title: "State Hooks and Type-Awareness"
 ---
 
-Jev judges a file from its state: the file's `code`, and maps of context beside
-it. The config chooses the maps every rule reads (see
-[What Jev reads](#what-jev-reads)); a rule may declare which maps it needs,
+The [decision model](/adhere/providers/) judges a file from its state: the file's
+`code`, and maps of context beside it. The config chooses the maps every rule reads (see
+[What the model reads](#what-the-model-reads)); a rule may declare which maps it needs,
 without enabling them. A rule written in TypeScript can add state
 of its own with a hook (see [State hooks](#state-hooks)), and take settings
 from each project that uses it (see [Rule options](#rule-options)).
 
-## What Jev reads
+## What the model reads
 
 The state sent for one file, `packages/orders/src/total.ts`, with every map
 on and each map's `__comment` cut short:
@@ -65,7 +65,7 @@ on and each map's `__comment` cut short:
   and the declaring file's path. A function comes with its body, a method
   without the rest of its class.
 - **`__comment`**, in each map and a rule's [`options`](#rule-options), tells
-  Jev what the map holds. The top-level one says only `code` is judged. adhere
+  the model what the map holds. The top-level one says only `code` is judged. adhere
   adds them before a [state hook](#state-hooks) runs, and again to any map the
   hook returns without one.
 
@@ -94,12 +94,12 @@ export default defineConfig({
   never judged with less than it declares. A project's own rule still runs,
   and lint warns that it may be less accurate until a declared read is
   enabled.
-- A rule's description can name a map in backticks, as Jev's questions name
-  `code`. To give Jev something no map covers, such as another file, add it
+- A rule's description can name a map in backticks, as the model's questions name
+  `code`. To give the model something no map covers, such as another file, add it
   with a [state hook](#state-hooks).
 - `adhere lint --log-level debug` logs a run's first request in full.
 
-**Cost and privacy.** Type awareness sends Jev more than the file it judges:
+**Cost and privacy.** Type awareness sends the model more than the file it judges:
 whole declarations from other files, and the compiler's documentation and JSDoc
 tags in `symbols`, even with `includeComments` off. It also starts the native
 compiler during the run. The plan's estimate leaves those tokens out.
@@ -124,7 +124,7 @@ compiler during the run. The plan's estimate leaves those tokens out.
 
 ## State hooks
 
-A rule can add to what Jev reads for it with `appendState`, a hook in its
+A rule can add to what the model reads for it with `appendState`, a hook in its
 [`RULE.ts`](/adhere/rule-format/#rules-as-typescript-files) or in a config's inline rule:
 
 ```ts
@@ -147,7 +147,7 @@ export default defineRule({
   returns is spread over the state.
 - The description can name a key the hook adds, in backticks, as the questions
   name `code`.
-- A rule with a hook goes to Jev in requests of its own, so only that rule reads
+- A rule with a hook goes to the model in requests of its own, so only that rule reads
   what its hook adds. Each of those requests sends the file and its context
   again.
 - What the hook reads outside the file is not part of the cache. When
@@ -157,18 +157,18 @@ export default defineRule({
 <details>
 <summary>More on the hook</summary>
 
-- `state` is what Jev reads beside each question: `code`, the file's sections
-  as Jev reads them, under their numbers from 1, as in
+- `state` is what the model reads beside each question: `code`, the file's sections
+  as the model reads them, under their numbers from 1, as in
   `{ code: { "1": "import …", "2": "export const …" } }`, beside the maps
-  [What Jev reads](#what-jev-reads) lists.
+  [What the model reads](#what-the-model-reads) lists.
 - `file` is the file's absolute `path`, and its `contents` as written, comments
   and all.
 - Nothing the hook returns is checked, so it can change `code` too, or replace
   it. A hook can break its own rule's answers, and adhere does not stop it.
 - It can be async. A hook that throws refuses the run, naming the rule.
 - The plan counts the rule's requests, but not the tokens a hook adds, which are
-  not known until it runs. A request over Jev's context skips the file, as a
-  file too long does.
+  not known until it runs. A request they make too long skips the file, as a file
+  too long does.
 - `Bun` is typed when `@types/bun` is installed and `.adhere/tsconfig.json`
   lists it, as `"types": ["bun"]`. Otherwise it is `unknown`.
 
@@ -198,12 +198,12 @@ export default defineConfig({
 });
 ```
 
-- Jev reads the decoded settings as `options`, so the description can name them
+- The model reads the decoded settings as `options`, so the description can name them
   in backticks. A rule's `appendState` gets them too, in its `state`.
 - A key the schema does not make optional must be set. An unset or invalid
   option refuses the run, naming the rule. Options set for a rule that takes
   none also refuse it.
-- A rule with options goes to Jev in requests of its own, as one with a hook
+- A rule with options goes to the model in requests of its own, as one with a hook
   does. Each of those requests sends the file and its context again.
 - Changing a rule's options judges that rule again, and no other.
 - The plan counts the tokens options add. A file whose options leave no room
