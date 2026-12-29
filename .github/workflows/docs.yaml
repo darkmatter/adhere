@@ -3,11 +3,12 @@ name: Docs
 on:
   push:
     branches: [main]
-    # The Reference pages are generated from src/ at build time.
-    paths: [docs/**, src/**, .github/workflows/docs.yaml]
+    # The Reference pages are generated from src/ at build time, and the model
+    # picker's figures are read from the studies.
+    paths: [docs/**, src/**, eval/studies/*.md, .github/workflows/docs.yaml]
   # A pull request builds the site and uploads it, without deploying it.
   pull_request:
-    paths: [docs/**, .github/workflows/docs.yaml]
+    paths: [docs/**, eval/studies/*.md, .github/workflows/docs.yaml]
   workflow_dispatch:
 
 permissions:

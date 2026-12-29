@@ -2,8 +2,17 @@
 title: "Providers"
 ---
 
+import ModelPicker from "../../components/models/ModelPicker.astro";
+
 adhere asks TypeSafe AI's Jev by default. A provider asks another decision model
-instead. adhere exports one for each model
+instead. These are the models adhere's studies measured, with the config that
+asks each:
+
+<ModelPicker />
+
+## Configuring a provider
+
+adhere exports a provider for each model
 [the providers study](https://github.com/darkmatter/adhere/blob/main/eval/studies/providers.md) measured,
 and one for the models on [OpenRouter](#openrouter):
 
