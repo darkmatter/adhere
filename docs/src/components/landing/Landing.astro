@@ -1,7 +1,13 @@
 ---
-// The landing page: the pitch, the install command, a real finding, and real fixes.
+// The landing page: the pitch, the install command, a real finding, the models that can judge,
+// and real fixes.
+import ModelPicker from "../models/ModelPicker.astro";
 import Finding from "./Finding.astro";
 import Samples from "./Samples.astro";
+import { groups } from "../models/catalog.ts";
+
+// Jev is in both studies.
+const measured = groups.flatMap(({ models }) => models).length - 1;
 ---
 
 <section class="a not-content">
@@ -43,14 +49,23 @@ import Samples from "./Samples.astro";
     </li>
     <li>
       <strong>Any decision model.</strong>
-      TypeSafe AI's Jev by default, or OpenAI's, Cloudflare's, or one on{" "}
-      <a href="/adhere/providers/">OpenRouter</a>.
+      TypeSafe AI's Jev by default, or OpenAI's, Cloudflare's, or one on OpenRouter.{" "}
+      <a href="#models">See how they did</a>.
     </li>
     <li>
       <strong>CI pays for the diff.</strong>
       Judgments are cached by file and rule text. Commit the cache; unchanged files cost nothing.
     </li>
   </ul>
+
+  <div class="models" id="models">
+    <h2>Pick the model that judges.</h2>
+    <p>
+      We gave {measured} decision models the same open source files. Choose one to see how it did, and
+      the config that asks it. <a href="/adhere/providers/">Providers</a> has the rest.
+    </p>
+    <ModelPicker />
+  </div>
 
   <Samples />
 </section>
@@ -212,6 +227,28 @@ import Samples from "./Samples.astro";
   .facts code {
     font-family: var(--__sl-font-mono);
     font-size: 0.85em;
+    color: var(--dm-accent);
+  }
+  .models {
+    width: 100%;
+    margin-top: 6rem;
+    text-align: left;
+    scroll-margin-top: 6rem;
+  }
+  .models h2 {
+    font-size: 2rem;
+    font-weight: 600;
+    font-variation-settings: "opsz" 32;
+    letter-spacing: -0.01px;
+    line-height: var(--sl-line-height-headings);
+    color: var(--dm-foreground);
+  }
+  .models h2 + p {
+    max-width: 42rem;
+    margin-block: 0.75rem 2rem;
+    color: var(--dm-muted-foreground);
+  }
+  .models h2 + p a {
     color: var(--dm-accent);
   }
 </style>

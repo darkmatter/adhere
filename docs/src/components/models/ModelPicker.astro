@@ -1,0 +1,778 @@
+---
+// Every decision model adhere has measured, to search, filter by provider and sort, with each
+// one's figures and the config that asks it. Laid out like Oh My Pi's model picker.
+import { Code } from "@astrojs/starlight/components";
+import { groups, providers, unmeasured, type Model } from "./catalog.ts";
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+const time = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const dollars = (cost: number | null) => (cost === null ? "–" : `$${cost.toFixed(2)}`);
+
+// `up` columns read best highest first, and the others lowest first.
+const columns = [
+  { id: "auc", head: "AUC", up: true, of: ({ figures }: Model) => figures.auc },
+  { id: "precision", head: "Precision", up: true, of: ({ figures }: Model) => figures.precision },
+  { id: "found", head: "Found", up: true, of: ({ figures }: Model) => figures.found },
+  { id: "time", head: "Time", up: false, of: ({ figures }: Model) => figures.median },
+  { id: "cost", head: "Cost", up: false, of: ({ figures }: Model) => figures.cost },
+] as const;
+
+const shown = ({ figures }: Model) => ({
+  auc: figures.auc.toFixed(3),
+  precision: percent(figures.precision),
+  found: percent(figures.found),
+  time: time(figures.median),
+  cost: dollars(figures.cost),
+});
+
+const total = groups.flatMap(({ models }) => models).length;
+const [first] = groups[0].models;
+const jevs = groups.map(({ models }) => models.find(({ provider }) => provider === "jev"));
+
+/** The shares a bar can show, each beside Jev's in the same study. */
+const bars = (model: Model, jev: Model | undefined, real: number) => [
+  { label: "AUC", value: model.figures.auc, jev: jev?.figures.auc, text: shown(model).auc },
+  {
+    label: "Precision",
+    value: model.figures.precision,
+    jev: jev?.figures.precision,
+    text: shown(model).precision,
+    detail: `${model.figures.false} false`,
+  },
+  {
+    label: "Found",
+    value: model.figures.found,
+    jev: jev?.figures.found,
+    text: shown(model).found,
+    detail: `${model.figures.real} of ${real}`,
+  },
+  {
+    label: "Right lines",
+    value: model.figures.located,
+    jev: jev?.figures.located,
+    text: percent(model.figures.located),
+  },
+];
+---
+
+<model-picker class="not-content">
+  <div class="search">
+    <span aria-hidden="true">&gt;</span>
+    <input
+      type="search"
+      placeholder="Search models"
+      aria-label="Search models"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+    />
+    <output>{total} models</output>
+  </div>
+
+  <fieldset class="providers">
+    <legend class="sr-only">Provider</legend>
+    <label><input type="radio" name="picker-provider" value="" checked />All</label>
+    {
+      Object.entries(providers).map(([id, name]) => (
+        <label>
+          <input type="radio" name="picker-provider" value={id} />
+          {name}
+        </label>
+      ))
+    }
+  </fieldset>
+
+  <div class="body">
+    <div class="list">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Model</th>
+            {
+              columns.map(({ id, head, up }) => (
+                <th scope="col" class={id} aria-sort={id === "auc" ? "descending" : "none"}>
+                  <button type="button" data-sort={id} data-up={up}>
+                    {head}
+                  </button>
+                </th>
+              ))
+            }
+          </tr>
+        </thead>
+        {
+          groups.map(({ study, models }) => (
+            <tbody>
+              <tr class="group">
+                <th scope="rowgroup" colspan={columns.length + 1}>
+                  {study.when}
+                  <span>{study.labeled.real + study.labeled.false} labeled findings</span>
+                </th>
+              </tr>
+              {models.map((model) => (
+                <tr
+                  data-model={model.id}
+                  data-provider={model.provider}
+                  data-search={`${model.name} ${model.maker} ${model.slug} ${providers[model.provider]}`.toLowerCase()}
+                  {...Object.fromEntries(columns.map(({ id, of }) => [`data-${id}`, of(model)]))}
+                >
+                  <th scope="row">
+                    <label>
+                      <input
+                        type="radio"
+                        name="picker-model"
+                        value={model.id}
+                        checked={model === first}
+                      />
+                      <span class="name">{model.name}</span>
+                      <span class="maker">{model.maker}</span>
+                    </label>
+                  </th>
+                  {columns.map(({ id }) => (
+                    <td class={id}>{shown(model)[id]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ))
+        }
+        <tbody>
+          <tr class="group">
+            <th scope="rowgroup" colspan={columns.length + 1}>Not measured</th>
+          </tr>
+          <tr data-model={unmeasured.id} data-provider={unmeasured.provider}>
+            <th scope="row">
+              <label>
+                <input type="radio" name="picker-model" value={unmeasured.id} />
+                <span class="name">{unmeasured.name}</span>
+              </label>
+            </th>
+            {columns.map(({ id }) => <td class={id}>–</td>)}
+          </tr>
+        </tbody>
+      </table>
+      <p class="none" hidden>No model here matches.</p>
+    </div>
+
+    <div class="details">
+      {
+        groups.flatMap(({ study, models }, at) =>
+          models.map((model) => (
+            <article data-model={model.id} hidden={model !== first}>
+              <header>
+                <p class="title">
+                  {model.name}
+                  {model.badge && <span class="badge">{model.badge}</span>}
+                </p>
+                <p class="slug">{model.slug}</p>
+              </header>
+              <dl class="bars">
+                {bars(model, jevs[at], study.labeled.real).map((bar) => (
+                  <div>
+                    <dt>{bar.label}</dt>
+                    <dd>
+                      <span class="track" aria-hidden="true">
+                        <span class="fill" style={`width:${bar.value * 100}%`} />
+                        {bar.jev !== undefined && model.provider !== "jev" && (
+                          <span class="jev" style={`left:${bar.jev * 100}%`} />
+                        )}
+                      </span>
+                      <span class="value">{bar.text}</span>
+                      <span class="detail">{bar.detail}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {model.provider !== "jev" && <p class="key">The tick under each bar is Jev in the same study.</p>}
+              <dl class="facts">
+                <div>
+                  <dt>Time a file</dt>
+                  <dd>
+                    {time(model.figures.median)} median, {time(model.figures.p95)} p95
+                  </dd>
+                </div>
+                <div>
+                  <dt>Cost</dt>
+                  <dd>
+                    {model.figures.cost === null
+                      ? "No figure: its route reports none"
+                      : `${dollars(model.figures.cost)} for ${model.figures.partial ?? "all 313"} files`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>AUC on our own eval</dt>
+                  <dd>{model.figures.evalAuc.toFixed(3)}</dd>
+                </div>
+              </dl>
+              <p class="note">{model.note}</p>
+              <Code code={model.config} lang="ts" title=".adhere/config.ts" wrap />
+              <p class="source">
+                From <a href={study.href}>adhere's study of {study.when}</a>
+              </p>
+            </article>
+          )),
+        )
+      }
+      <article data-model={unmeasured.id} hidden>
+        <header>
+          <p class="title">{unmeasured.name}</p>
+        </header>
+        <p class="note">
+          adhere has no figures for it. <code>openrouter</code> sends the same questions to any decision
+          model OpenRouter serves, by its slug.
+        </p>
+        <Code code={unmeasured.config} lang="ts" title=".adhere/config.ts" wrap />
+      </article>
+    </div>
+  </div>
+
+  <p class="keys" aria-hidden="true">
+    <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+    <span><kbd>↵</kbd> copy the config</span>
+  </p>
+</model-picker>
+
+<div class="how not-content">
+  <p>
+    <strong>AUC</strong> is how often a real finding scores above a false one, and 0.5 is a coin flip.
+    At adhere's default threshold of 0.8, <strong>Precision</strong> is the share of what a model reports
+    that is real, and <strong>Found</strong> the share of the real findings it reports. <strong
+      >Time</strong
+    > is the median file. <strong>Cost</strong> is for all 313 files, from dub, immich, hono, and
+    excalidraw.
+  </p>
+  <p>
+    Agents drafted the labels, and no person has reviewed them yet. The rules were worded for Jev.
+    December's study added to October's labels, so compare models within one.
+  </p>
+</div>
+
+<script>
+  class ModelPicker extends HTMLElement {
+    connectedCallback() {
+      const one = <E extends Element>(selector: string) => this.querySelector<E>(selector)!;
+      const all = <E extends Element>(selector: string) => [...this.querySelectorAll<E>(selector)];
+
+      const search = one<HTMLInputElement>("[type=search]");
+      const list = one<HTMLElement>(".list");
+      const count = one<HTMLOutputElement>("output");
+      const none = one<HTMLElement>(".none");
+      const heads = all<HTMLButtonElement>("[data-sort]");
+      const rows = () => all<HTMLTableRowElement>("tr[data-model]");
+      const radio = (row: HTMLElement) => row.querySelector<HTMLInputElement>("input")!;
+      const open = () => rows().filter((row) => !row.hidden);
+
+      const select = (row: HTMLTableRowElement) => {
+        radio(row).checked = true;
+        for (const article of all<HTMLElement>("article")) {
+          article.hidden = article.dataset.model !== row.dataset.model;
+        }
+        // The list scrolls on its own, and never moves the page.
+        const head = one<HTMLElement>("thead").offsetHeight;
+        const top = row.offsetTop - head;
+        const bottom = row.offsetTop + row.offsetHeight;
+        if (top < list.scrollTop) list.scrollTop = top;
+        else if (bottom > list.scrollTop + list.clientHeight) {
+          list.scrollTop = bottom - list.clientHeight;
+        }
+      };
+
+      const filter = () => {
+        const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        const provider = one<HTMLInputElement>("[name=picker-provider]:checked").value;
+        let models = 0;
+        for (const row of rows()) {
+          const searched = row.dataset.search;
+          const served = provider === "" || row.dataset.provider === provider;
+          // The row for a model without figures answers any search.
+          row.hidden = !served || !terms.every((term) => searched?.includes(term) ?? true);
+          if (searched !== undefined && !row.hidden) models += 1;
+        }
+        for (const body of all<HTMLElement>("tbody")) {
+          body.hidden = body.querySelector("tr[data-model]:not([hidden])") === null;
+        }
+        count.textContent = models === 1 ? "1 model" : `${models} models`;
+
+        const matches = open();
+        none.hidden = matches.length > 0;
+        const kept = matches.find((row) => radio(row).checked) ?? matches[0];
+        if (kept) select(kept);
+        else for (const article of all<HTMLElement>("article")) article.hidden = true;
+      };
+
+      const sort = (button: HTMLButtonElement) => {
+        const key = button.dataset.sort!;
+        const head = button.closest("th")!;
+        const best = button.dataset.up === "true" ? "descending" : "ascending";
+        const other = best === "descending" ? "ascending" : "descending";
+        const order = head.ariaSort === best ? other : best;
+        for (const each of heads) each.closest("th")!.ariaSort = "none";
+        head.ariaSort = order;
+
+        // Within a study: the two labeled different findings. A missing figure goes last.
+        for (const body of all<HTMLElement>("tbody")) {
+          const sorted = [...body.querySelectorAll<HTMLElement>("tr[data-search]")].toSorted(
+            (a, b) => {
+              const [left, right] = [a.dataset[key], b.dataset[key]];
+              if (left === undefined || right === undefined) {
+                return Number(left === undefined) - Number(right === undefined);
+              }
+              const ascending = Number(left) - Number(right);
+              return order === "ascending" ? ascending : -ascending;
+            },
+          );
+          body.append(...sorted);
+        }
+        list.scrollTop = 0;
+      };
+
+      search.addEventListener("input", filter);
+      for (const button of heads) button.addEventListener("click", () => sort(button));
+      this.addEventListener("change", ({ target }) => {
+        if (!(target instanceof HTMLInputElement)) return;
+        if (target.name === "picker-provider") filter();
+        if (target.name === "picker-model") select(target.closest("tr")!);
+      });
+      list.addEventListener("click", ({ target }) => {
+        const row = target instanceof Element && target.closest<HTMLTableRowElement>("tbody tr");
+        if (row && row.dataset.model !== undefined) select(row);
+      });
+      this.addEventListener("keydown", (event) => {
+        const { target, key } = event;
+        if (!(target instanceof HTMLInputElement) || target.name === "picker-provider") return;
+        if (key === "Enter") {
+          event.preventDefault();
+          this.querySelector<HTMLButtonElement>("article:not([hidden]) .copy button")?.click();
+        }
+        // On a row, the arrows are the radio's own.
+        if (target !== search || (key !== "ArrowDown" && key !== "ArrowUp")) return;
+        event.preventDefault();
+        const matches = open();
+        const at = matches.findIndex((row) => radio(row).checked) + (key === "ArrowDown" ? 1 : -1);
+        const next = matches[Math.min(Math.max(at, 0), matches.length - 1)];
+        if (next) select(next);
+      });
+      // A browser that restores the form restores its text and choices, not what they show.
+      filter();
+    }
+  }
+  customElements.define("model-picker", ModelPicker);
+</script>
+
+<style>
+  model-picker {
+    display: block;
+    container-type: inline-size;
+    border: 1px solid var(--dm-border);
+    border-radius: 0.75rem;
+    overflow: hidden;
+    text-align: left;
+    font-size: 0.875rem;
+    font-variation-settings: "opsz" 19.5;
+    color: var(--dm-zinc-300);
+    background: var(--dm-background);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-inline: 1.25rem;
+    border-bottom: 1px solid var(--dm-border);
+    background: var(--dm-card);
+    font-family: var(--__sl-font-mono);
+  }
+  .search > span {
+    color: var(--dm-accent);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 3rem;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    appearance: none;
+    background: transparent;
+    font: inherit;
+    /* iOS zooms into a field with smaller text. */
+    font-size: 1rem;
+    color: var(--dm-foreground);
+  }
+  .search input::placeholder {
+    color: var(--dm-muted-foreground);
+  }
+  .search:focus-within {
+    box-shadow: inset 0 -1px var(--dm-accent);
+  }
+  .search output {
+    font-size: 0.75rem;
+    white-space: nowrap;
+    color: var(--dm-muted-foreground);
+  }
+
+  .providers {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--dm-border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .providers label {
+    position: relative;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.375rem;
+    white-space: nowrap;
+    color: var(--dm-muted-foreground);
+    cursor: pointer;
+  }
+  .providers label:hover {
+    color: var(--dm-foreground);
+  }
+  .providers label:has(:checked) {
+    color: var(--dm-foreground);
+    background: var(--dm-raised);
+  }
+  .providers label:has(:focus-visible) {
+    outline: 1px solid var(--dm-accent);
+  }
+  .providers input,
+  .list input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .list {
+    position: relative;
+    max-height: 21rem;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--dm-border);
+    scrollbar-width: thin;
+    scrollbar-color: var(--dm-border) transparent;
+  }
+  table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: 0;
+    border: 0;
+    font-weight: 400;
+    text-align: right;
+    white-space: nowrap;
+  }
+  th:first-child {
+    text-align: left;
+  }
+  tr > :nth-child(n + 2) {
+    padding-left: 0.75rem;
+  }
+  /* The figures keep their columns while a filter changes what is in them. */
+  thead th:first-child {
+    width: 100%;
+  }
+  thead .time {
+    min-width: 4.75rem;
+  }
+  thead .cost {
+    min-width: 5rem;
+  }
+  .found {
+    padding-right: 1.25rem;
+  }
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--dm-background);
+  }
+  thead th {
+    height: 2.25rem;
+    font-size: 0.75rem;
+    color: var(--dm-muted-foreground);
+  }
+  thead th:first-child {
+    padding-left: 1.25rem;
+  }
+  thead button {
+    position: relative;
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  thead button:hover,
+  thead [aria-sort$="ending"] {
+    color: var(--dm-foreground);
+  }
+  thead [aria-sort$="ending"] button::before {
+    content: "↓";
+    position: absolute;
+    right: calc(100% + 0.125rem);
+    color: var(--dm-accent);
+  }
+  thead [aria-sort="ascending"] button::before {
+    content: "↑";
+  }
+  .group th {
+    padding: 0.875rem 1.25rem 0.375rem;
+    font-size: 0.75rem;
+    color: var(--dm-muted-foreground);
+  }
+  .group span {
+    margin-left: 0.75rem;
+    opacity: 0.75;
+  }
+  tr[data-model] {
+    cursor: pointer;
+  }
+  tr[data-model] > * {
+    height: 2.25rem;
+  }
+  tr[data-model]:hover {
+    background: var(--dm-card);
+  }
+  tr[data-model]:has(:checked) {
+    color: var(--dm-foreground);
+    background: var(--dm-raised);
+    box-shadow: inset 2px 0 var(--dm-accent);
+  }
+  tr[data-model]:has(:focus-visible) {
+    outline: 1px solid var(--dm-accent);
+    outline-offset: -1px;
+  }
+  tr label {
+    display: block;
+    padding-left: 1.25rem;
+    line-height: 2.25rem;
+    cursor: pointer;
+  }
+  .name {
+    font-weight: 500;
+    font-variation-settings: "opsz" 17.4;
+    color: var(--dm-foreground);
+  }
+  .maker {
+    display: none;
+    margin-left: 0.5rem;
+    color: var(--dm-muted-foreground);
+  }
+  .none {
+    padding: 2rem 1.25rem;
+    color: var(--dm-muted-foreground);
+  }
+  /* A narrow list drops the makers, time and cost, which the details still show. */
+  .list :is(.time, .cost) {
+    display: none;
+  }
+
+  article {
+    padding: 1.25rem;
+  }
+  article[hidden] {
+    display: none;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-variation-settings: "opsz" 22.1;
+    color: var(--dm-foreground);
+  }
+  .badge {
+    padding: 0 0.5rem;
+    border: 1px solid var(--dm-border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--dm-accent);
+  }
+  .slug {
+    margin-top: 0.125rem;
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+    color: var(--dm-muted-foreground);
+  }
+  dl {
+    margin: 1rem 0 0;
+    padding: 0;
+  }
+  dt {
+    color: var(--dm-muted-foreground);
+  }
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .bars > div {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr;
+    align-items: center;
+    height: 1.75rem;
+  }
+  .bars dd {
+    display: grid;
+    grid-template-columns: 1fr 3rem 4.5rem;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .track {
+    position: relative;
+    height: 0.375rem;
+    border-radius: 2px;
+    background: var(--dm-raised);
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: var(--dm-accent);
+  }
+  .jev {
+    position: absolute;
+    top: calc(100% + 2px);
+    width: 2px;
+    height: 0.3125rem;
+    margin-left: -1px;
+    background: var(--dm-foreground);
+  }
+  .value {
+    text-align: right;
+    color: var(--dm-foreground);
+  }
+  .detail,
+  .key,
+  .source {
+    font-size: 0.75rem;
+    color: var(--dm-muted-foreground);
+  }
+  .key {
+    margin-top: 0.25rem;
+  }
+  .facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.25rem;
+  }
+  .facts dt {
+    white-space: nowrap;
+  }
+  .facts dd {
+    text-align: right;
+  }
+  .note {
+    margin-block: 0.875rem 1.25rem;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .note code {
+    font-family: var(--__sl-font-mono);
+    font-size: 0.9em;
+  }
+  article :global(.expressive-code pre > code) {
+    font-size: 0.75rem;
+  }
+  .source {
+    margin-top: 0.875rem;
+  }
+  .source a {
+    color: var(--dm-accent);
+    text-underline-offset: 0.18em;
+  }
+
+  .keys {
+    display: none;
+    gap: 1.25rem;
+    padding: 0.5rem 1.25rem;
+    border-top: 1px solid var(--dm-border);
+    font-size: 0.75rem;
+    color: var(--dm-muted-foreground);
+  }
+  .keys kbd {
+    margin-right: 0.25rem;
+    font-family: var(--__sl-font-mono);
+    color: var(--dm-zinc-300);
+  }
+  @media (hover: hover) {
+    .keys {
+      display: flex;
+    }
+  }
+
+  .how {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 48rem;
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    font-variation-settings: "opsz" 19.5;
+    line-height: 1.6;
+    text-align: left;
+    text-wrap: pretty;
+    color: var(--dm-muted-foreground);
+  }
+  .how strong {
+    font-weight: 500;
+    color: var(--dm-zinc-300);
+  }
+
+  @container (max-width: 26rem) {
+    .list {
+      font-size: 0.8125rem;
+    }
+  }
+  @container (min-width: 26rem) {
+    .maker {
+      display: inline;
+    }
+  }
+  @container (min-width: 36rem) {
+    .list :is(.time, .cost) {
+      display: table-cell;
+    }
+    tr > :nth-child(n + 2) {
+      padding-left: 1.25rem;
+    }
+    .found {
+      padding-right: 0;
+    }
+    .cost {
+      padding-right: 1.25rem;
+    }
+  }
+  /* Wide enough for the details beside the list, at one height, so moving through it moves nothing. */
+  @container (min-width: 60rem) {
+    .body {
+      display: grid;
+      grid-template-columns: 1fr 27rem;
+      height: 47rem;
+    }
+    .details {
+      overflow-y: auto;
+    }
+    .list {
+      max-height: none;
+      border-right: 1px solid var(--dm-border);
+      border-bottom: 0;
+    }
+  }
+</style>
