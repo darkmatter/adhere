@@ -9,11 +9,8 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.0",
-    "@fontsource-variable/geist": "^6.0.0",
-    "@fontsource-variable/montserrat": "^6.0.0",
-    "@fontsource-variable/source-code-pro": "^6.0.0",
-    "@fontsource/anonymous-pro": "^6.0.0",
-    "@fontsource/pt-mono": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.1",
+    "@fontsource-variable/inter": "^6.0.1",
     "asciinema-player": "^3.18.0",
     "astro": "^7.5.3"
   },

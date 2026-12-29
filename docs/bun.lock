@@ -6,11 +6,8 @@
       "name": "adhere-docs",
       "dependencies": {
         "@astrojs/starlight": "^0.43.0",
-        "@fontsource-variable/geist": "^6.0.0",
-        "@fontsource-variable/montserrat": "^6.0.0",
-        "@fontsource-variable/source-code-pro": "^6.0.0",
-        "@fontsource/anonymous-pro": "^6.0.0",
-        "@fontsource/pt-mono": "^6.0.0",
+        "@fontsource-variable/geist-mono": "^6.0.1",
+        "@fontsource-variable/inter": "^6.0.1",
         "asciinema-player": "^3.18.0",
         "astro": "^7.5.3",
       },
@@ -114,15 +111,9 @@
 
     "@expressive-code/plugin-text-markers": ["@expressive-code/plugin-text-markers@0.44.2", "", { "dependencies": { "@expressive-code/core": "^0.44.2" } }, "sha512-SNI7EgUSiADqbqUzzMbj1ZeC/r2pa5eg3KyFOGAd3a7EsIA4qzjXQLp+ODWQtHVDKFCdGs4J3ovSJUqvKIK96g=="],
 
-    "@fontsource-variable/geist": ["@fontsource-variable/geist@6.0.0", "", {}, "sha512-c4kbxQHB3wrKnYqGk1TiaSLDe6UifVRBAEGjAYRHBBqNdTQDjC2CMbC7YWqkvpXh04NjxXfNAV1/8SoQZ0gQQg=="],
+    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@6.0.1", "", {}, "sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA=="],
 
-    "@fontsource-variable/montserrat": ["@fontsource-variable/montserrat@6.0.0", "", {}, "sha512-7vhFDzT3bpJRaAhGkoM7PiQrWnvxmv0O0phCUL08QZFc7/mi9RASQTEraGcOD74SpDU6POL3tEQqX+GJhRchvQ=="],
-
-    "@fontsource-variable/source-code-pro": ["@fontsource-variable/source-code-pro@6.0.0", "", {}, "sha512-cgTRsX0zeWuhCW560hUPNC5bhF9FowcB1ZG7RMKCLzZQvo+52Hy3/fRiQggQbKH9EGQBwl1Lj4nPnMXXtZBnZQ=="],
-
-    "@fontsource/anonymous-pro": ["@fontsource/anonymous-pro@6.0.0", "", {}, "sha512-iSe+fc8ve6I+jVyazvrc1QPO5WOBo1Iig9YuoT5UPGDpS6jlaqTFOLclr6vWcO/MkRsEcI4V1AcRpcxKIm6eaQ=="],
-
-    "@fontsource/pt-mono": ["@fontsource/pt-mono@6.0.0", "", {}, "sha512-foJsxK7PpxYVIybcSlMPKg2SaM3y9HBq2+rq3gdFu1mfRqL4W/Qmujq/1MF9Ru2odYtSFZqOmowjMmk2EV44lA=="],
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.1", "", {}, "sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
