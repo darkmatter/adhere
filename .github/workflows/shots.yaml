@@ -1,0 +1,29 @@
+name: Shots
+on:
+  push:
+    branches: [tmp/docs-shots]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: docs
+      - run: bun --bun run build
+        working-directory: docs
+      - run: |
+          mkdir -p /tmp/site /tmp/pw && cp -r docs/dist /tmp/site/adhere
+          cp .github/shots.mjs /tmp/pw/ && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.63.0 >/dev/null
+          (cd /tmp/site && python3 -m http.server 4321 >/dev/null 2>&1 &)
+          sleep 1 && node shots.mjs
+      - if: always()
+        run: |
+          cd /tmp/pw/out && git init -q -b out && git add -A
+          git -c user.name=shots -c user.email=shots@localhost commit -q -m "tmp: screenshots of ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out:tmp/docs-shots-out
