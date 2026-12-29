@@ -1,0 +1,36 @@
+wide start {"over":0,"headline":"355,120 731x62","start":"481,289 145x44","command":"654,295 305x32","window":"144,418 1152x575","report":"144,1129 1152x555","codeOverflow":[0,0]}
+wide tab0 {"over":0,"headline":"355,120 731x62","start":"481,289 145x44","command":"654,295 305x32","window":"144,418 1152x575","report":"144,1129 1152x555","codeOverflow":[0,0]}
+wide tab1 {"over":0,"headline":"355,120 731x62","start":"481,289 145x44","command":"654,295 305x32","window":"144,418 1152x575","report":"144,1129 1152x555","codeOverflow":[0,0]}
+wide tab2 {"over":0,"headline":"355,120 731x62","start":"481,289 145x44","command":"654,295 305x32","window":"144,418 1152x575","report":"144,1129 1152x555","codeOverflow":[0,0]}
+wide tab3 {"over":0,"headline":"355,120 731x62","start":"481,289 145x44","command":"654,295 305x32","window":"144,418 1152x575","report":"144,1129 1152x555","codeOverflow":[0,0]}
+wide left: Services true
+wide copied "npm install -D @drkmttr/adhere" label Copied
+wide label after Copy the install command
+wide went to http://localhost:4321/adhere/getting-started/
+laptop start {"over":0,"headline":"275,120 731x62","start":"401,289 145x44","command":"574,295 305x32","window":"64,418 1152x575","report":"64,1129 1152x555","codeOverflow":[0,0]}
+laptop tab0 {"over":0,"headline":"275,120 731x62","start":"401,289 145x44","command":"574,295 305x32","window":"64,418 1152x575","report":"64,1129 1152x555","codeOverflow":[0,0]}
+laptop tab1 {"over":0,"headline":"275,120 731x62","start":"401,289 145x44","command":"574,295 305x32","window":"64,418 1152x575","report":"64,1129 1152x555","codeOverflow":[0,0]}
+laptop tab2 {"over":0,"headline":"275,120 731x62","start":"401,289 145x44","command":"574,295 305x32","window":"64,418 1152x575","report":"64,1129 1152x555","codeOverflow":[0,0]}
+laptop tab3 {"over":0,"headline":"275,120 731x62","start":"401,289 145x44","command":"574,295 305x32","window":"64,418 1152x575","report":"64,1129 1152x555","codeOverflow":[0,0]}
+laptop left: Services true
+laptop copied "npm install -D @drkmttr/adhere" label Copied
+laptop label after Copy the install command
+laptop went to http://localhost:4321/adhere/getting-started/
+tablet start {"over":0,"headline":"142,120 535x45","start":"171,272 145x44","command":"344,278 305x32","window":"16,401 788x814","report":"16,1352 788x555","codeOverflow":[0,0]}
+tablet tab0 {"over":0,"headline":"142,120 535x45","start":"171,272 145x44","command":"344,278 305x32","window":"16,401 788x814","report":"16,1352 788x555","codeOverflow":[0,0]}
+tablet tab1 {"over":0,"headline":"142,120 535x45","start":"171,272 145x44","command":"344,278 305x32","window":"16,401 788x734","report":"16,1272 788x555","codeOverflow":[0,0]}
+tablet tab2 {"over":0,"headline":"142,120 535x45","start":"171,272 145x44","command":"344,278 305x32","window":"16,401 788x914","report":"16,1452 788x555","codeOverflow":[0,0]}
+tablet tab3 {"over":0,"headline":"142,120 535x45","start":"171,272 145x44","command":"344,278 305x32","window":"16,401 788x654","report":"16,1192 788x555","codeOverflow":[0,0]}
+tablet left: Services true
+tablet copied "npm install -D @drkmttr/adhere" label Copied
+tablet label after Copy the install command
+tablet went to http://localhost:4321/adhere/getting-started/
+narrow start {"over":0,"headline":"16,112 358x79","start":"122,330 145x44","command":"43,386 305x32","window":"16,503 358x881","report":"16,1545 358x583","codeOverflow":[118,172]}
+narrow tab0 {"over":0,"headline":"16,112 358x79","start":"122,330 145x44","command":"43,386 305x32","window":"16,503 358x881","report":"16,1545 358x583","codeOverflow":[118,172]}
+narrow tab1 {"over":0,"headline":"16,112 358x79","start":"122,330 145x44","command":"43,386 305x32","window":"16,503 358x801","report":"16,1465 358x583","codeOverflow":[126,188]}
+narrow tab2 {"over":0,"headline":"16,112 358x79","start":"122,330 145x44","command":"43,386 305x32","window":"16,503 358x959","report":"16,1623 358x583","codeOverflow":[133,133]}
+narrow tab3 {"over":0,"headline":"16,112 358x79","start":"122,330 145x44","command":"43,386 305x32","window":"16,503 358x721","report":"16,1385 358x583","codeOverflow":[180,126]}
+narrow left: Services true
+narrow copied "npm install -D @drkmttr/adhere" label Copied
+narrow label after Copy the install command
+narrow went to http://localhost:4321/adhere/getting-started/
