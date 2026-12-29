@@ -1,6 +1,6 @@
 ---
-// Real findings from darkmatter's own code, before and after the fix. The code
-// is trimmed, and names that would point to something internal are changed.
+// Real findings, each with the code before and after its fix. The code is
+// trimmed, and names that would point to something internal are changed.
 import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
 
 const samples = [
@@ -76,8 +76,8 @@ const binding = yield* flagsBinding.pipe(
     score: "0.88",
     title: "Loose functions become a service.",
     note: "Callers ask for RepositoryNotes, and no longer know what it is stored in.",
-    found: { range: "3,10-11" },
-    fixed: { range: "2-4,17-22" },
+    found: { range: "3,10" },
+    fixed: { range: "2-3,15-19" },
     before: `export const readNotes = (repository: string) =>
   Effect.gen(function* () {
     const reader = yield* Store.Reader;
@@ -88,13 +88,11 @@ const binding = yield* flagsBinding.pipe(
 export const writeNotes = (update: NotesUpdate) =>
   Effect.gen(function* () {
     const writer = yield* Store.Writer;
-    const digest = yield* Digest.Digest;
     // …
   });`,
     after: `const make = Effect.gen(function* () {
   const reader = yield* Store.Reader;
   const writer = yield* Store.Writer;
-  const digest = yield* Digest.Digest;
 
   const read = Effect.fn(function* (repository: string) {
     const stored = yield* reader.get(notesKey(repository));
@@ -103,13 +101,11 @@ export const writeNotes = (update: NotesUpdate) =>
   const save = Effect.fn(function* (update: NotesUpdate) {
     // …
   });
-
   return { read, save };
 });
 
 export class RepositoryNotes extends Context.Service<
-  RepositoryNotes,
-  Effect.Success<typeof make>
+  RepositoryNotes, Effect.Success<typeof make>
 >()("app/RepositoryNotes") {
   static readonly layer = Layer.effect(this, make);
 }`,
@@ -145,76 +141,103 @@ const gitHubCli = Layer.succeed(GitHubCli, {
 ---
 
 <div class="samples">
-  <h2>Found in our own code.</h2>
-  <p class="lead">
-    Four findings from one of our TypeScript repos, and the code that replaced them. Trimmed, with
-    some names changed. All four rules are in the{" "}
-    <a href="/adhere/presets/">effect preset</a>.
+  <p class="tagline">Before and after</p>
+  <div class="window">
+    <Tabs>
+      {
+        samples.map(({ tab, rule, score, title, note, found, fixed, before, after }) => (
+          <TabItem label={tab}>
+            <div class="finding">
+              <div>
+                <h3>{title}</h3>
+                <p>{note}</p>
+              </div>
+              <p class="rule">
+                <code>{rule}</code> confidence <span>{score}</span>
+              </p>
+            </div>
+            <div class="pair">
+              <figure class="before">
+                <figcaption>Before</figcaption>
+                <Code code={before} lang="ts" frame="none" del={found} />
+              </figure>
+              <figure class="after">
+                <figcaption>After</figcaption>
+                <Code code={after} lang="ts" frame="none" ins={fixed} />
+              </figure>
+            </div>
+          </TabItem>
+        ))
+      }
+    </Tabs>
+  </div>
+  <p class="source">
+    All four rules are in the <a href="/adhere/presets/">effect preset</a>. The code is trimmed, with
+    some names changed.
   </p>
-  <Tabs>
-    {
-      samples.map(({ tab, rule, score, title, note, found, fixed, before, after }) => (
-        <TabItem label={tab}>
-          <h3>{title}</h3>
-          <p class="rule">
-            <code>{rule}</code> confidence <span>{score}</span>
-          </p>
-          <div class="pair">
-            <Code code={before} lang="ts" title="before" del={found} />
-            <Code code={after} lang="ts" title="after" ins={fixed} />
-          </div>
-          <p class="note">{note}</p>
-        </TabItem>
-      ))
-    }
-  </Tabs>
 </div>
 
 <style>
-  /* The dot grid from the brand packet's brackets pattern. */
   .samples {
-    position: relative;
     width: 100%;
-    margin-top: 6rem;
+    margin-top: 3rem;
+  }
+  .tagline {
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--dm-muted-foreground);
+  }
+  .window {
+    margin-top: 1rem;
+    overflow: hidden;
     text-align: left;
+    border: 1px solid var(--dm-border);
+    border-radius: 0.75rem;
+    background: var(--dm-card);
   }
-  .samples::before {
-    content: "";
-    position: absolute;
-    inset: -4rem calc(50% - 50vw);
-    z-index: -1;
-    opacity: 0.2;
-    background: radial-gradient(circle, oklch(100% 0 0) 1px, transparent 1.5px) center / 16px 16px;
-    mask-image: radial-gradient(closest-side, oklch(0% 0 0) 28%, transparent);
+  /* The tabs are the window's title bar. */
+  .window :global([role="tablist"]) {
+    padding-inline: 0.75rem;
+    border-bottom: 1px solid var(--dm-border);
   }
-  h2 {
-    font-size: 2rem;
+  .window :global([role="tab"]) {
+    padding: 0.75rem;
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+    font-variation-settings: "opsz" 17.4;
+    box-shadow: none;
+  }
+  .window :global([role="tab"][aria-selected="true"]) {
+    font-weight: 500;
+    box-shadow: 0 1px 0 var(--dm-accent);
+  }
+  .window :global([role="tabpanel"]) {
+    margin-top: 0;
+  }
+  .finding {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+    padding: 1rem 1.5rem;
+    font-size: var(--sl-text-sm);
+    color: var(--dm-muted-foreground);
+  }
+  h3 {
+    margin-bottom: 0.25rem;
+    font-size: 1.125rem;
     font-weight: 600;
-    font-variation-settings: "opsz" 32;
-    letter-spacing: -0.01px;
+    font-variation-settings: "opsz" 26.3;
     line-height: var(--sl-line-height-headings);
     color: var(--dm-foreground);
   }
-  .lead {
-    max-width: 42rem;
-    margin-block: 0.75rem 2rem;
-    color: var(--dm-muted-foreground);
-  }
-  .lead a {
-    color: var(--dm-accent);
-  }
-  h3 {
-    margin-top: 1.5rem;
-    font-size: 1.25rem;
-    font-weight: 600;
-    font-variation-settings: "opsz" 27.7;
-    color: var(--dm-foreground);
-  }
   .rule {
-    margin-block: 0.375rem 1rem;
     font-family: var(--__sl-font-mono);
-    font-size: 0.8125rem;
-    color: var(--dm-muted-foreground);
+    font-size: 0.75rem;
   }
   .rule code {
     margin-right: 0.75rem;
@@ -225,16 +248,64 @@ const gitHubCli = Layer.succeed(GitHubCli, {
   }
   .pair {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
-    gap: 1rem;
-    align-items: start;
+    border-top: 1px solid var(--dm-border);
+  }
+  figure {
+    min-width: 0;
+    margin: 0;
+    padding-block: 0.75rem;
+  }
+  figcaption {
+    padding-inline: 1.5rem;
+    font-family: var(--__sl-font-mono);
+    font-size: 0.75rem;
+  }
+  .before figcaption {
+    color: var(--dm-error);
+  }
+  .after figcaption {
+    color: var(--dm-accent);
+  }
+  .after {
+    border-top: 1px solid var(--dm-border);
+  }
+  .pair :global(.expressive-code) {
+    --ec-codePadInl: 1.5rem;
+    --ec-codeLineHt: 1.6;
   }
   /* Small enough that both columns fit without scrolling. */
   .pair :global(.expressive-code pre > code) {
     font-size: 0.78rem;
   }
-  .note {
+  .source {
     margin-top: 1rem;
+    font-size: var(--sl-text-sm);
     color: var(--dm-muted-foreground);
+  }
+  .source a {
+    color: var(--dm-accent);
+  }
+
+  @media (min-width: 60rem) {
+    .pair {
+      grid-template-columns: 1fr 1fr;
+    }
+    .after {
+      border-top: 0;
+      border-left: 1px solid var(--dm-border);
+    }
+    /* Every panel takes the tallest one's height, so choosing a tab moves nothing below it. */
+    .window :global(starlight-tabs) {
+      display: grid;
+      grid-template: auto 1fr / minmax(0, 1fr);
+    }
+    .window :global([role="tabpanel"]) {
+      display: grid;
+      grid-area: 2 / 1;
+      grid-template: auto 1fr / minmax(0, 1fr);
+    }
+    .window :global([role="tabpanel"][hidden]) {
+      visibility: hidden;
+    }
   }
 </style>
