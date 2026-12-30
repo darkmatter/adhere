@@ -1,5 +1,5 @@
 {
-  "version": "1.93.0",
+  "version": "1.99.0",
   "rules": [
     {
       "id": "accessor-pairs",
@@ -212,7 +212,7 @@
       "id": "import/consistent-type-specifier-style",
       "category": "style",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/import/consistent-type-specifier-style.html",
       "summary": "Enforces or bans the use of inline type-only markers for named imports."
@@ -752,7 +752,7 @@
       "id": "jest/no-unneeded-async-expect-function",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/no-unneeded-async-expect-function.html",
       "summary": "Disallows unnecessary async function wrapper for expected promises."
@@ -776,6 +776,60 @@
       "summary": "This rule enforces a line of padding before and after 1 or more afterAll statements."
     },
     {
+      "id": "jest/padding-around-after-each-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-after-each-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more afterEach statements."
+    },
+    {
+      "id": "jest/padding-around-all",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-all.html",
+      "summary": "This rule enforces padding around test framework functions. It combines the behavior of these rules:"
+    },
+    {
+      "id": "jest/padding-around-before-all-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-before-all-blocks.html",
+      "summary": "This rule enforces a line of padding before and after beforeAll statements."
+    },
+    {
+      "id": "jest/padding-around-before-each-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-before-each-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more beforeEach statements."
+    },
+    {
+      "id": "jest/padding-around-describe-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-describe-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more describe statements."
+    },
+    {
+      "id": "jest/padding-around-expect-groups",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/padding-around-expect-groups.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more expect statements."
+    },
+    {
       "id": "jest/padding-around-test-blocks",
       "category": "style",
       "typeAware": false,
@@ -788,10 +842,10 @@
       "id": "jest/prefer-called-with",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/prefer-called-with.html",
-      "summary": "Suggest using toBeCalledWith() or toHaveBeenCalledWith()"
+      "summary": "Suggest using toBeCalledWith() or toHaveBeenCalledWith()."
     },
     {
       "id": "jest/prefer-comparison-matcher",
@@ -941,7 +995,7 @@
       "id": "jest/prefer-to-be",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/prefer-to-be.html",
       "summary": "Recommends using toBe matcher for primitive literals and specific matchers for null, undefined, and NaN."
@@ -950,7 +1004,7 @@
       "id": "jest/prefer-to-contain",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/prefer-to-contain.html",
       "summary": "In order to have a better failure message, toContain() should be used upon asserting expectations on an array containing an object."
@@ -1034,7 +1088,7 @@
       "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jest/valid-expect.html",
-      "summary": "Checks that expect() is called correctly."
+      "summary": "Checks that expect() is called correctly. vitest/valid-expect also checks that expectTypeOf() calls use valid modifiers and invoke a matcher."
     },
     {
       "id": "jest/valid-expect-in-promise",
@@ -1100,6 +1154,15 @@
       "summary": "Reports an issue with any non-constructor function using @implements."
     },
     {
+      "id": "jsdoc/no-bad-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/no-bad-blocks.html",
+      "summary": "Reports block comments that contain a JSDoc tag but have the wrong number of asterisks in the opening delimiter."
+    },
+    {
       "id": "jsdoc/no-blank-blocks",
       "category": "style",
       "typeAware": false,
@@ -1118,6 +1181,24 @@
       "summary": "This rule reports defaults being used on the relevant portion of @param or @default. It also optionally reports the presence of the square-bracketed optional arguments at all."
     },
     {
+      "id": "jsdoc/require-asterisk-prefix",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/require-asterisk-prefix.html",
+      "summary": "Requires each line inside a JSDoc block to start with an asterisk by default. Set the first option to \"never\" to forbid prefixes or \"any\" to allow either style. The tags option can override the style for individual tags and the block description."
+    },
+    {
+      "id": "jsdoc/require-hyphen-before-param-description",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/require-hyphen-before-param-description.html",
+      "summary": "Requires a hyphen before a JSDoc parameter description by default. Set the first option to \"never\" to disallow the hyphen."
+    },
+    {
       "id": "jsdoc/require-param",
       "category": "pedantic",
       "typeAware": false,
@@ -1130,7 +1211,7 @@
       "id": "jsdoc/require-param-description",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "pending",
+      "fix": "fixable_fix",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/require-param-description.html",
       "summary": "Requires that each @param tag has a description value."
@@ -1215,6 +1296,15 @@
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/require-returns-type.html",
       "summary": "Requires that the @returns tag has a type value (in curly brackets)."
+    },
+    {
+      "id": "jsdoc/require-template-description",
+      "category": "style",
+      "typeAware": false,
+      "fix": "none",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsdoc/require-template-description.html",
+      "summary": "Requires a description for @template tags."
     },
     {
       "id": "jsdoc/require-throws-description",
@@ -1337,7 +1427,7 @@
       "id": "jsx-a11y/aria-unsupported-elements",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsx_a11y/aria-unsupported-elements.html",
       "summary": "Enforces that reserved DOM elements do not contain ARIA roles, states, or properties."
@@ -1463,7 +1553,7 @@
       "id": "jsx-a11y/no-aria-hidden-on-focusable",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsx_a11y/no-aria-hidden-on-focusable.html",
       "summary": "Enforces that aria-hidden=\"true\" is not set on focusable elements."
@@ -1526,7 +1616,7 @@
       "id": "jsx-a11y/no-redundant-roles",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsx_a11y/no-redundant-roles.html",
       "summary": "Enforces that code does not include a redundant role property, in the case that it's identical to the implicit role property of the element type."
@@ -1571,7 +1661,7 @@
       "id": "jsx-a11y/scope",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/jsx_a11y/scope.html",
       "summary": "The scope prop should be used only on <th> elements."
@@ -1868,7 +1958,7 @@
       "id": "no-array-constructor",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-array-constructor.html",
       "summary": "Disallows creating arrays with the Array constructor."
@@ -2030,7 +2120,7 @@
       "id": "no-div-regex",
       "category": "restriction",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-div-regex.html",
       "summary": "Disallow equal signs explicitly at the beginning of regular expressions."
@@ -2228,7 +2318,7 @@
       "id": "no-implicit-coercion",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-implicit-coercion.html",
       "summary": "Disallow shorthand type conversions using operators like !!, unary +, and \"\" +."
@@ -2444,7 +2534,7 @@
       "id": "no-new-wrappers",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-new-wrappers.html",
       "summary": "Disallow new operators with the String, Number, and Boolean objects."
@@ -2534,7 +2624,7 @@
       "id": "no-regex-spaces",
       "category": "restriction",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-regex-spaces.html",
       "summary": "Disallow 2+ consecutive spaces in regular expressions."
@@ -2786,7 +2876,7 @@
       "id": "no-unsafe-negation",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-unsafe-negation.html",
       "summary": "Disallows negating the left operand of relational operators to prevent logical errors caused by misunderstanding operator precedence or accidental use of negation."
@@ -2912,7 +3002,7 @@
       "id": "no-useless-escape",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_dangerous_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-useless-escape.html",
       "summary": "Disallow unnecessary escape characters."
@@ -3407,7 +3497,7 @@
       "id": "prefer-object-spread",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/prefer-object-spread.html",
       "summary": "Disallow using Object.assign with an object literal as the first argument and prefer the use of object spread instead."
@@ -3704,7 +3794,7 @@
       "id": "react/exhaustive-deps",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_dangerous_fix_or_suggestion",
+      "fix": "fixable_dangerous_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/react/exhaustive-deps.html",
       "summary": "Verifies the list of dependencies for Hooks like useEffect and similar."
@@ -4514,7 +4604,7 @@
       "id": "typescript/ban-ts-comment",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/ban-ts-comment.html",
       "summary": "This rule lets you set which directive comments you want to allow in your codebase."
@@ -4559,7 +4649,7 @@
       "id": "typescript/consistent-indexed-object-style",
       "category": "style",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/consistent-indexed-object-style.html",
       "summary": "Choose between requiring either Record type or indexed signature types."
@@ -4811,7 +4901,7 @@
       "id": "typescript/no-import-type-side-effects",
       "category": "restriction",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-import-type-side-effects.html",
       "summary": "Enforce the use of top-level import type qualifier when an import only has specifiers with inline type qualifiers."
@@ -5069,6 +5159,15 @@
       "summary": "This rule disallows calling a value with type any."
     },
     {
+      "id": "typescript/no-unsafe-class-instance-assignment",
+      "category": "suspicious",
+      "typeAware": true,
+      "fix": "none",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-unsafe-class-instance-assignment.html",
+      "summary": "Disallows using structurally compatible values where an instance of a class or one of its subclasses is expected. It also checks values nested in types such as arrays and promises."
+    },
+    {
       "id": "typescript/no-unsafe-declaration-merging",
       "category": "correctness",
       "typeAware": false,
@@ -5207,7 +5306,7 @@
       "id": "typescript/prefer-as-const",
       "category": "correctness",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_safe_fix_or_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/prefer-as-const.html",
       "summary": "Enforce the use of as const over literal types."
@@ -5360,7 +5459,7 @@
       "id": "typescript/prefer-ts-expect-error",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/prefer-ts-expect-error.html",
       "summary": "Enforce using @ts-expect-error over @ts-ignore."
@@ -5756,7 +5855,7 @@
       "id": "unicorn/no-await-in-promise-methods",
       "category": "correctness",
       "typeAware": false,
-      "fix": "fixable_suggestion",
+      "fix": "conditional_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/no-await-in-promise-methods.html",
       "summary": "Disallow using await in Promise method parameters."
@@ -6089,10 +6188,10 @@
       "id": "unicorn/no-useless-length-check",
       "category": "correctness",
       "typeAware": false,
-      "fix": "pending",
+      "fix": "conditional_fix",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/no-useless-length-check.html",
-      "summary": "It checks for an unnecessary array length check in a logical expression."
+      "summary": "It checks for an unnecessary array length check in a logical expression or before a for...of loop."
     },
     {
       "id": "unicorn/no-useless-promise-resolve-reject",
@@ -6125,7 +6224,7 @@
       "id": "unicorn/no-useless-undefined",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "fixable_safe_fix_or_suggestion",
+      "fix": "fixable_dangerous_fix_or_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/no-useless-undefined.html",
       "summary": "Prevents usage of undefined in cases where it would be useless."
@@ -6362,7 +6461,7 @@
       "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/prefer-includes.html",
-      "summary": "Prefer includes() over indexOf() when checking for existence/non-existence. All built-ins have .includes() in addition to .indexOf()."
+      "summary": "Prefer includes() over indexOf() or some() for membership checks. This includes some() callbacks that compare an element to a value using ===."
     },
     {
       "id": "unicorn/prefer-keyboard-event-key",
@@ -6398,13 +6497,13 @@
       "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/prefer-math-trunc.html",
-      "summary": "Prefers use of Math.trunc() instead of bitwise operations for clarity and more reliable results."
+      "summary": "Prefers use of Math.trunc() instead of bitwise operations or parseInt(String(x), 10) for clarity and more reliable results."
     },
     {
       "id": "unicorn/prefer-modern-dom-apis",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_suggestion",
+      "fix": "conditional_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/prefer-modern-dom-apis.html",
       "summary": "Enforces the use of:"
@@ -6494,7 +6593,7 @@
       "id": "unicorn/prefer-prototype-methods",
       "category": "pedantic",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_fix",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/prefer-prototype-methods.html",
       "summary": "This rule prefers borrowing methods from the prototype instead of the instance."
@@ -6746,7 +6845,7 @@
       "id": "use-isnan",
       "category": "correctness",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/use-isnan.html",
       "summary": "Disallows checking against NaN without using isNaN() call."
@@ -6755,7 +6854,7 @@
       "id": "valid-typeof",
       "category": "correctness",
       "typeAware": false,
-      "fix": "conditional_fix",
+      "fix": "conditional_suggestion",
       "default": true,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/valid-typeof.html",
       "summary": "Enforce comparing typeof expressions against valid strings."
@@ -6800,7 +6899,7 @@
       "id": "vitest/consistent-vitest-vi",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "conditional_fix",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/consistent-vitest-vi.html",
       "summary": "This rule triggers an error when an unexpected Vitest accessor is used."
@@ -7025,7 +7124,7 @@
       "id": "vitest/no-unneeded-async-expect-function",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/no-unneeded-async-expect-function.html",
       "summary": "Disallows unnecessary async function wrapper for expected promises."
@@ -7038,6 +7137,60 @@
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-after-all-blocks.html",
       "summary": "This rule enforces a line of padding before and after 1 or more afterAll statements."
+    },
+    {
+      "id": "vitest/padding-around-after-each-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-after-each-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more afterEach statements."
+    },
+    {
+      "id": "vitest/padding-around-all",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-all.html",
+      "summary": "This rule enforces padding around test framework functions. It combines the behavior of these rules:"
+    },
+    {
+      "id": "vitest/padding-around-before-all-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-before-all-blocks.html",
+      "summary": "This rule enforces a line of padding before and after beforeAll statements."
+    },
+    {
+      "id": "vitest/padding-around-before-each-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-before-each-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more beforeEach statements."
+    },
+    {
+      "id": "vitest/padding-around-describe-blocks",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-describe-blocks.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more describe statements."
+    },
+    {
+      "id": "vitest/padding-around-expect-groups",
+      "category": "style",
+      "typeAware": false,
+      "fix": "fixable_fix",
+      "default": false,
+      "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/padding-around-expect-groups.html",
+      "summary": "This rule enforces a line of padding before and after 1 or more expect statements."
     },
     {
       "id": "vitest/padding-around-test-blocks",
@@ -7079,10 +7232,10 @@
       "id": "vitest/prefer-called-with",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/prefer-called-with.html",
-      "summary": "Suggest using toBeCalledWith() or toHaveBeenCalledWith()"
+      "summary": "Suggest using toBeCalledWith() or toHaveBeenCalledWith()."
     },
     {
       "id": "vitest/prefer-comparison-matcher",
@@ -7232,10 +7385,10 @@
       "id": "vitest/prefer-strict-boolean-matchers",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/prefer-strict-boolean-matchers.html",
-      "summary": "Enforce using toBe(true) and toBe(false) over matchers that coerce types to boolean."
+      "summary": "This rule warns when toBeTruthy() or toBeFalsy() is used with expect or expectTypeOf. With --fix-suggestions, it will be replaced with toBe(true) or toBe(false)."
     },
     {
       "id": "vitest/prefer-strict-equal",
@@ -7250,7 +7403,7 @@
       "id": "vitest/prefer-to-be",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/prefer-to-be.html",
       "summary": "Recommends using toBe matcher for primitive literals and specific matchers for null, undefined, and NaN."
@@ -7286,7 +7439,7 @@
       "id": "vitest/prefer-to-contain",
       "category": "style",
       "typeAware": false,
-      "fix": "fixable_fix",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/prefer-to-contain.html",
       "summary": "In order to have a better failure message, toContain() should be used upon asserting expectations on an array containing an object."
@@ -7397,7 +7550,7 @@
       "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vitest/valid-expect.html",
-      "summary": "Checks that expect() is called correctly."
+      "summary": "Checks that expect() is called correctly. vitest/valid-expect also checks that expectTypeOf() calls use valid modifiers and invoke a matcher."
     },
     {
       "id": "vitest/valid-expect-in-promise",
@@ -7664,7 +7817,7 @@
       "id": "vue/no-shared-component-data",
       "category": "correctness",
       "typeAware": false,
-      "fix": "pending",
+      "fix": "fixable_suggestion",
       "default": false,
       "docsUrl": "https://oxc.rs/docs/guide/usage/linter/rules/vue/no-shared-component-data.html",
       "summary": "Enforce that the data property of a Vue component definition is a function."
