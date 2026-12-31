@@ -1,5 +1,5 @@
+import { Answer, Target } from "#loops/answers.ts";
 import { Prompt } from "#loops/prompts.ts";
-import { Score } from "#loops/score.ts";
 import { Schema } from "effect";
 
 /** Runs and samplers an earlier, killed process left active. The script deactivates them first. */
@@ -44,20 +44,15 @@ export interface TrainJob extends Schema.Schema.Type<typeof TrainJob> {}
 /** Sample each target for each prompt: the base model without a `modelPath`, else that adapter. */
 export const SampleJob = Schema.Struct({
   mode: Schema.Literal("sample"),
-  cwd: Schema.String,
   /** The base model: what the prices are read for, and what a target without a path samples. */
   model: Schema.String,
   system: Schema.String,
-  targets: Schema.Array(
-    Schema.Struct({ name: Schema.String, modelPath: Schema.NullOr(Schema.String) }),
-  ),
+  targets: Schema.Array(Schema.Struct({ name: Target, modelPath: Schema.NullOr(Schema.String) })),
   prompts: Schema.Array(Prompt),
   /** Answers per prompt and target. */
   samples: Schema.Int,
   maxTokens: Schema.Int,
   maxUsd: Schema.Finite,
-  /** Null leaves the answers unscored. */
-  score: Schema.NullOr(Schema.Array(Schema.String)),
   cleanup: Cleanup,
 });
 export interface SampleJob extends Schema.Schema.Type<typeof SampleJob> {}
@@ -80,7 +75,7 @@ export const Event = Schema.Union([
   Schema.Struct({
     event: Schema.Literal("sampler"),
     samplerId: Schema.String,
-    target: Schema.String,
+    target: Target,
   }),
   /** One optimizer step was applied. */
   Schema.Struct({
@@ -96,15 +91,8 @@ export const Event = Schema.Union([
     meanFindings: Schema.Finite,
     spentUsd: Schema.Finite,
   }),
-  /** One answer of a sample job. A null score: not asked for, or the answer could not be scored. */
-  Schema.Struct({
-    event: Schema.Literal("answer"),
-    promptId: Schema.String,
-    target: Schema.String,
-    index: Schema.Int,
-    text: Schema.String,
-    score: Schema.NullOr(Score),
-  }),
+  /** One answer of a sample job. */
+  Schema.Struct({ event: Schema.Literal("answer"), ...Answer.fields }),
   /** Work whose worst case would pass the spend limit was refused. */
   Schema.Struct({
     event: Schema.Literal("limit"),

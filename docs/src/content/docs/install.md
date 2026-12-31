@@ -68,10 +68,11 @@ unrelated package.
 
 ## uv, for `adhere loops`
 
-[`adhere loops`](/adhere/tune-a-model/) runs its trainer, a Python script, with
-[uv](https://docs.astral.sh/uv/) 0.6.8 or later, which must be on your `PATH`.
-uv installs the script's Python and packages itself. No other command needs
-it.
+[`adhere loops`](/adhere/tune-a-model/) runs a Python script to train a model at
+Baseten and to ask it, with [uv](https://docs.astral.sh/uv/) 0.6.8 or later,
+which must be on your `PATH`. uv installs the script's Python and packages
+itself. A [model on oMLX](/adhere/tuned-model-on-omlx/) does not need it, and no
+other command does.
 
 ## Login
 
@@ -85,15 +86,19 @@ adhere logout            # deletes a saved key, asking which when more than one 
   `$XDG_CONFIG_HOME` when that is set, readable only by you. An OpenAI key
   and an OpenRouter key are saved beside the TypeSafe AI one, for a config
   whose provider is `openai()` or `openrouter()`; see
-  [Providers](/adhere/providers/). A Baseten key is saved there too, for
-  [`adhere loops`](/adhere/tune-a-model/).
-- An OpenAI, OpenRouter or Baseten key is added at the `adhere login` prompt,
-  or passed as `OPENAI_API_KEY`, `OPENROUTER_API_KEY` or `BASETEN_API_KEY`.
+  [Providers](/adhere/providers/). A Baseten key and an oMLX key are saved
+  there too, for `adhere loops` with a model
+  [at Baseten](/adhere/tune-a-model/) or
+  [on oMLX](/adhere/tuned-model-on-omlx/).
+- An OpenAI, OpenRouter, Baseten or oMLX key is added at the `adhere login`
+  prompt, or passed as `OPENAI_API_KEY`, `OPENROUTER_API_KEY`,
+  `BASETEN_API_KEY` or `OMLX_API_KEY`.
   With several keys saved, `adhere logout` needs a terminal to ask which to
   delete: without one, it stops and deletes nothing.
 - `TYPESAFE_API_KEY`, when set, takes precedence over the saved key, so CI can
   pass a key without a login. `OPENAI_API_KEY` does the same for the saved
-  OpenAI key, `OPENROUTER_API_KEY` for the saved OpenRouter key, and
-  `BASETEN_API_KEY` for the saved Baseten key.
+  OpenAI key, `OPENROUTER_API_KEY` for the saved OpenRouter key,
+  `BASETEN_API_KEY` for the saved Baseten key, and `OMLX_API_KEY` for the saved
+  oMLX key.
 - The key is read only when a request is about to be sent. A run that the
   cache answers in full needs no key and no network.

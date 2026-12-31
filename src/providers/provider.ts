@@ -53,10 +53,10 @@ export const Answered = Schema.Struct({
 export interface Answered extends Schema.Schema.Type<typeof Answered> {}
 
 /**
- * The keys `adhere login` saves, in the order it offers them: TypeSafe AI's,
- * for Jev, OpenAI's, OpenRouter's, and Baseten's, for tuning a model.
+ * The keys `adhere login` saves that a provider can ask with, in the order it
+ * offers them: TypeSafe AI's, for Jev, OpenAI's, and OpenRouter's.
  */
-export const SAVED_KEYS = ["typesafe", "openai", "openrouter", "baseten"] as const;
+export const SAVED_KEYS = ["typesafe", "openai", "openrouter"] as const;
 export type SavedKey = (typeof SAVED_KEYS)[number];
 
 /**

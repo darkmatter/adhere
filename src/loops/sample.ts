@@ -1,48 +1,44 @@
-import { LoopsUnavailable, scoreArgv } from "#loops/runner.ts";
-import { type Score } from "#loops/score.ts";
-import { readAdapter, readHeldOut, runJob } from "#loops/state.ts";
-import { Credentials } from "#services/Credentials.ts";
-import { projectStore } from "#workflows/transcript-runs.ts";
-import { Effect, Path, Stream } from "effect";
+import type { Answer, AnswersRequest, Target } from "#loops/answers.ts";
+import { basetenAnswers } from "#loops/baseten/answers.ts";
+import { omlxAnswers } from "#loops/omlx.ts";
+import { type Score, scoreAnswer, scoreLayer } from "#loops/score.ts";
+import { readTuned, type Tuned } from "#loops/tuned.ts";
+import { LoopsUnavailable } from "#loops/unavailable.ts";
+import { Console, Effect, Match, Option, Stream } from "effect";
 
 /** The most one `adhere loops ask` may spend by the job's meter: one answer costs far less. */
 const ASK_MAX_USD = 0.5;
 
-/** The names a sample job's answers carry for the two models. */
-const BASE = "base";
-const TUNED = "tuned";
+/** Answers judged at once, so that judging one does not hold up the host's next. */
+const SCORED_AT_ONCE = 4;
 
-/** One answer from the tuned adapter to `prompt`, sampled as the training sampled its answers. */
-export const askAdapter = Effect.fn("loops.ask")(function* (prompt: string) {
-  const root = (yield* Path.Path).resolve();
-  const store = yield* projectStore(root);
-  const adapter = yield* readAdapter(store);
-  const key = yield* (yield* Credentials).key("baseten");
-  let answer: string | undefined;
-  yield* runJob(
-    store,
-    (cleanup) => ({
-      mode: "sample",
-      cwd: root,
-      model: adapter.baseModel,
-      system: adapter.system,
-      targets: [{ name: TUNED, modelPath: adapter.adapter }],
-      prompts: [{ id: "ask", text: prompt }],
-      samples: 1,
-      maxTokens: adapter.maxTokens,
-      maxUsd: ASK_MAX_USD,
-      score: null,
-      cleanup,
-    }),
-    key,
-  ).pipe(
-    Stream.runForEach((event) =>
-      Effect.sync(() => {
-        if (event.event === "answer") answer = event.text;
-      }),
-    ),
+/** Asks the models where they run, under what the tuned model was recorded with. */
+const answersOf = (
+  { models, system, maxTokens }: Tuned,
+  asked: Omit<AnswersRequest, "system" | "maxTokens">,
+) => {
+  const request = { ...asked, system, maxTokens };
+  return Match.valueTags(models, {
+    baseten: (at) => basetenAnswers(at, request),
+    omlx: (at) => omlxAnswers(at, request),
+  });
+};
+
+/** One answer from the tuned model to `prompt`, sampled as `compare` samples its answers. */
+export const askTuned = Effect.fn("loops.ask")(function* (prompt: string) {
+  const answer = yield* answersOf(yield* readTuned, {
+    targets: ["tuned"],
+    prompts: [{ id: "ask", text: prompt }],
+    samples: 1,
+    maxUsd: ASK_MAX_USD,
+  }).pipe(
+    // To the end, since a host stops what it started only after its last answer.
+    Stream.runLast,
   );
-  return answer ?? (yield* LoopsUnavailable.make({ message: "The tuned model gave no answer." }));
+  if (Option.isNone(answer)) {
+    return yield* LoopsUnavailable.make({ message: "The tuned model gave no answer." });
+  }
+  return answer.value.text;
 });
 
 /** One model's answers to the held-out prompts, added up. */
@@ -57,9 +53,12 @@ export interface Totals {
   readonly codeLines: number;
 }
 
+/** An answer with what it scored, or null when it could not be scored. */
+type Scored = Answer & { readonly score: Score | null };
+
 export interface Comparison {
-  /** The tuned adapter's checkpoint. */
-  readonly adapter: string;
+  /** The two models, by their names on the host. */
+  readonly models: Readonly<Record<Target, string>>;
   /** Held-out prompts asked. */
   readonly prompts: number;
   /** Answers asked of each model for each prompt. */
@@ -69,101 +68,65 @@ export interface Comparison {
   /** Whether every tuned answer was scored and holds code a rule judged. */
   readonly tunedAllCode: boolean;
   readonly spentUsd: number;
-  readonly answers: ReadonlyArray<{
-    readonly promptId: string;
-    readonly target: string;
-    readonly index: number;
-    readonly text: string;
-    readonly score: Score | null;
-  }>;
+  readonly answers: ReadonlyArray<Scored>;
 }
 
-const NONE: Totals = { answers: 0, unscored: 0, findings: 0, withCode: 0, codeLines: 0 };
-
-const add = (totals: Totals, score: Score | null): Totals =>
-  score === null
-    ? { ...totals, answers: totals.answers + 1, unscored: totals.unscored + 1 }
-    : {
-        answers: totals.answers + 1,
-        unscored: totals.unscored,
-        findings: totals.findings + score.findings,
-        withCode: totals.withCode + (score.reward > 0 ? 1 : 0),
-        codeLines: totals.codeLines + score.codeLines,
-      };
+const totalsOf = (answers: ReadonlyArray<Scored>): Totals => {
+  const scores = answers.flatMap(({ score }) => (score === null ? [] : [score]));
+  return {
+    answers: answers.length,
+    unscored: answers.length - scores.length,
+    findings: scores.reduce((sum, score) => sum + score.findings, 0),
+    withCode: scores.filter((score) => score.reward > 0).length,
+    codeLines: scores.reduce((sum, score) => sum + score.codeLines, 0),
+  };
+};
 
 /**
- * Asks the untuned model and the tuned adapter each held-out prompt
- * `samples` times, and scores every answer with the rules the training
- * scored with. The job refuses the whole comparison, before any answer, when
- * it could pass `maxUsd`, so the totals are always over every answer.
+ * Asks the base model and the tuned model each held-out prompt `samples`
+ * times, and scores every answer as training scores one, with the rules the
+ * project has now. The host refuses the whole comparison, before any answer,
+ * when it could cost more than `maxUsd`, so the totals are always over every
+ * answer.
  */
-export const compareAdapters = Effect.fn("loops.compare")(function* (options: {
+export const compareModels = Effect.fn("loops.compare")(function* (options: {
   readonly samples: number;
   readonly maxUsd: number;
 }) {
-  const root = (yield* Path.Path).resolve();
-  const store = yield* projectStore(root);
-  const adapter = yield* readAdapter(store);
-  const heldOut = yield* readHeldOut(store);
-  const key = yield* (yield* Credentials).key("baseten");
-  const answers: Array<Comparison["answers"][number]> = [];
-  let base = NONE;
-  let tuned = NONE;
-  let spentUsd: number | undefined;
-  yield* runJob(
-    store,
-    (cleanup) => ({
-      mode: "sample",
-      cwd: root,
-      model: adapter.baseModel,
-      system: adapter.system,
-      targets: [
-        { name: BASE, modelPath: null },
-        { name: TUNED, modelPath: adapter.adapter },
-      ],
-      prompts: heldOut,
-      samples: options.samples,
-      maxTokens: adapter.maxTokens,
-      maxUsd: options.maxUsd,
-      score: scoreArgv(adapter.type, adapter.presets),
-      cleanup,
-    }),
-    key,
-  ).pipe(
-    Stream.runForEach((event) =>
-      Effect.sync(() => {
-        switch (event.event) {
-          case "answer":
-            answers.push({
-              promptId: event.promptId,
-              target: event.target,
-              index: event.index,
-              text: event.text,
-              score: event.score,
-            });
-            if (event.target === TUNED) tuned = add(tuned, event.score);
-            else base = add(base, event.score);
-            return;
-          case "result":
-            spentUsd = event.spentUsd;
-            return;
-          default:
-            return;
-        }
-      }),
+  const tuned = yield* readTuned;
+  const prompts = new Map(tuned.heldOut.map(({ id, text }) => [id, text]));
+  const answers = yield* answersOf(tuned, {
+    targets: ["base", "tuned"],
+    prompts: tuned.heldOut,
+    ...options,
+  }).pipe(
+    Stream.mapEffect(
+      (answer) =>
+        scoreAnswer({
+          prompt: prompts.get(answer.promptId) ?? "",
+          answer: answer.text,
+          type: tuned.type,
+        }).pipe(
+          Effect.catch((problem) =>
+            Console.error(`An answer was not scored: ${problem.message}`).pipe(Effect.as(null)),
+          ),
+          Effect.map((score): Scored => ({ ...answer, score })),
+        ),
+      { concurrency: SCORED_AT_ONCE },
     ),
+    Stream.runCollect,
+    // The record says which presets score, so the config that adds them is made here.
+    Effect.provide(scoreLayer(tuned.presets)),
   );
-  if (spentUsd === undefined) {
-    return yield* LoopsUnavailable.make({ message: "The comparison ended without a result." });
-  }
+  const of = (target: Target) => totalsOf(answers.filter((answer) => answer.target === target));
+  const totals = { base: of("base"), tuned: of("tuned") };
   return {
-    adapter: adapter.adapter,
-    prompts: heldOut.length,
+    models: { base: tuned.models.base, tuned: tuned.models.tuned },
+    prompts: tuned.heldOut.length,
     samples: options.samples,
-    base,
-    tuned,
-    tunedAllCode: tuned.answers > 0 && tuned.withCode === tuned.answers,
-    spentUsd,
+    ...totals,
+    tunedAllCode: totals.tuned.answers > 0 && totals.tuned.withCode === totals.tuned.answers,
+    spentUsd: answers.at(-1)?.spentUsd ?? 0,
     answers,
   } satisfies Comparison;
 });

@@ -3,8 +3,8 @@
  * the first argument or on stdin, and each event is printed as one JSON line.
  * A failed stream prints its message on stderr and exits 1.
  */
-import { Job } from "#loops/protocol.ts";
-import { runLoops } from "#loops/runner.ts";
+import { Job } from "#loops/baseten/protocol.ts";
+import { runLoops } from "#loops/baseten/runner.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, Redacted, Schema, Stream } from "effect";
 

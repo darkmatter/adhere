@@ -548,7 +548,7 @@ personal results to it.
 
 Baseten Loops has a Python SDK and no TypeScript one. adhere is a single
 executable without a Python runtime. The executable embeds one script,
-`src/loops/adhere_loops.py`, writes it to the user's data directory before
+`src/loops/baseten/adhere_loops.py`, writes it to the user's data directory before
 every launch, and runs it with `uv run --managed-python --script`. The
 script's header pins Python 3.13, the versions of the SDK and of `jinja2`,
 which the SDK's tokenizer needs for chat templates and does not install, and a
@@ -623,9 +623,56 @@ while it is live and must be created and removed. adhere instead starts a
 serverless sampler for the saved checkpoint on each call and deactivates it
 when the call ends, one sampler at a time. A project's `active.json` lists the
 runs and samplers a command started until the script reports them inactive, so
-the next command deactivates what a killed or interrupted one left. The price
+the next command that uses Baseten deactivates what a killed or interrupted
+one left. The price
 is that each call may wait for capacity, and that
 the adapter can be run only until Baseten expires its checkpoint.
+
+## Where a tuned model runs is one function: prompts in, answers out
+
+`adhere loops ask` and `adhere loops compare` work with a model at Baseten and
+with one on an oMLX server. The two hosts have little in common. Baseten needs
+a Python SDK, a sampler to start and stop, prices and a spend limit. oMLX is an
+HTTP server that is already running and bills nothing. So the shared part,
+`AnswersOf` in `src/loops/answers.ts`, asks only for what both commands need:
+it takes the models and the prompts, and gives a stream of answers. Each answer
+carries what the request has cost so far, which is 0 on oMLX, so nothing asks
+which host it is. The key, `active.json`, the script and the prices stay in
+`src/loops/baseten/`, and oMLX's requests in `src/loops/omlx.ts`.
+
+Answers are scored on adhere's side of that function, once for every host.
+Training still scores inside Baseten's script, through `adhere loops score`,
+because the reward decides the next step.
+
+One record, `tuned.json`, holds the models, how they are scored and the
+held-out prompts, and says which host the models are on. A host is added with
+one module and one line in `src/loops/sample.ts`. The price is that a host must
+answer in full or fail: a partial comparison cannot be shown.
+
+Training has no such shared part. Baseten is the only host that trains, and one
+implementation would only guess at what a second one needs.
+
+## A model on oMLX is recorded by the ids the server lists
+
+oMLX does not train, so its models come from elsewhere. `adhere loops use`
+takes two ids and an address, and adhere neither copies an adapter to the
+server nor makes its profile: that is an admin call, which needs the server's
+main key and changes the user's settings. The server must list both ids before
+each run. oMLX can be set to answer for an unknown model with its default one,
+which would compare a model with itself and not say so.
+
+`use` sends no prompt, so it does not ask first, as `train` does. It prints how
+many prompts `compare` will send and to which address, since that address need
+not be this machine. The price is that adhere cannot tell what the model was
+trained on: only for its own training are the held-out prompts known to be new
+to the model.
+
+## A host's key is not a provider's key
+
+`adhere login` saves the keys of Baseten and oMLX beside those that rule judges
+are asked with. A config names a judge's key by `SAVED_KEYS`, and the two are
+not in it: `KEY_NAMES` adds them for `adhere login` and `adhere loops` alone. So
+a config cannot send a host's key to a judge's address.
 
 ## Training defaults: 8 steps of 64 answers at a learning rate of 0.0002
 

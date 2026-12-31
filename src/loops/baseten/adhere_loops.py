@@ -14,8 +14,8 @@ Python on PATH nor a new release changes what runs. jinja2 renders the
 tokenizer's chat template, and the SDK does not install it.
 
 It reads one job as JSON on stdin and writes events on stdout, one JSON object
-a line. `src/loops/protocol.ts` holds the schemas of both. The Baseten key is
-read by the SDK from BASETEN_API_KEY and is never printed or passed on.
+a line. `src/loops/baseten/protocol.ts` holds the schemas of both. The Baseten
+key is read by the SDK from BASETEN_API_KEY and is never printed or passed on.
 
 Exit codes: 0 after `result`; 1 after `error`; 130 when interrupted. A
 `stopped` event follows in each case once every run and sampler is inactive.
@@ -410,15 +410,14 @@ def sample(job, service, meter):
                 sample=sum(len(sequence.tokens) for sequence in response.sequences),
             )
             for index, sequence in enumerate(response.sequences):
-                text = tokenizer.decode(sequence.tokens, skip_special_tokens=True)
                 emit(
                     {
                         "event": "answer",
                         "promptId": prompt["id"],
                         "target": target["name"],
                         "index": index,
-                        "text": text,
-                        "score": job["score"] and scored(job, prompt["text"], text),
+                        "text": tokenizer.decode(sequence.tokens, skip_special_tokens=True),
+                        "spentUsd": meter.spent,
                     }
                 )
         # One sampler at a time: a standalone sampler bills until it is inactive.
