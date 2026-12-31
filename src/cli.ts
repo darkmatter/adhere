@@ -1262,9 +1262,6 @@ const loopsTrainCommand = Command.make(
   Command.provide((input) => Layer.merge(scoreLayer(input.presets), CredentialsLive)),
 );
 
-/** Where an oMLX server listens unless it is told otherwise. */
-const DEFAULT_OMLX_URL = "http://127.0.0.1:8000/v1";
-
 /** `adhere loops use`: point `ask` and `compare` at two models an oMLX server serves. */
 const loopsUseCommand = Command.make(
   "use",
@@ -1274,13 +1271,13 @@ const loopsUseCommand = Command.make(
     ),
     tuned: Flag.String("tuned").pipe(
       Flag.withDescription(
-        "The tuned model, by the id the server lists it under. oMLX lists a LoRA adapter's profile as <model>:<profile>.",
+        "The tuned model, by the id the server lists it under. oMLX lists a LoRA adapter's profile as its model's id, a colon and the profile's name.",
       ),
     ),
     url: Flag.String("url").pipe(
-      Flag.withDefault(DEFAULT_OMLX_URL),
+      Flag.withDefault("http://127.0.0.1:8000/v1"),
       Flag.withDescription(
-        `The server's OpenAI-compatible address, which ends in /v1. The default is ${DEFAULT_OMLX_URL}.`,
+        "The server's OpenAI-compatible address, which ends in /v1. The default is port 8000 on this machine, where oMLX listens.",
       ),
     ),
     presets: preset,
