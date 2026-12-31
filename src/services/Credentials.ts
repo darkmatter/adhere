@@ -11,13 +11,14 @@ export class CredentialsUnavailable extends Schema.TaggedError<CredentialsUnavai
 const ApiKey = Schema.String.pipe(Schema.check(Schema.isPattern(/^\S+$/)));
 
 /**
- * What `adhere login` saves: TypeSafe AI's key, OpenAI's, and OpenRouter's,
- * each once it was added.
+ * What `adhere login` saves: TypeSafe AI's key, OpenAI's, OpenRouter's, and
+ * Baseten's, each once it was added.
  */
 class SavedCredentials extends Schema.Class<SavedCredentials>("SavedCredentials")({
   apiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
   openaiApiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
   openrouterApiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
+  basetenApiKey: Schema.optionalKey(Schema.RedactedFromValue(ApiKey)),
 }) {}
 
 const SavedCredentialsJson = Schema.fromJsonString(SavedCredentials);
@@ -52,6 +53,13 @@ export const KEYS = {
     missing: "No OpenRouter API key. Run `adhere login` to save one, or set OPENROUTER_API_KEY.",
     absent: (file: string) =>
       `${file} holds no OpenRouter API key. Run \`adhere login\` to save one.`,
+  },
+  baseten: {
+    variable: "BASETEN_API_KEY",
+    label: "Baseten API key",
+    said: "Baseten API key",
+    missing: "No Baseten API key. Run `adhere login` to save one, or set BASETEN_API_KEY.",
+    absent: (file: string) => `${file} holds no Baseten API key. Run \`adhere login\` to save one.`,
   },
 } as const satisfies Record<SavedKey, unknown>;
 
@@ -130,19 +138,19 @@ export const CredentialsLive = Layer.effect(Credentials)(
         return (yield* fs.exists(target)) ? yield* fs.readFileString(target) : undefined;
       }).pipe(Effect.mapError((problem) => refused(`Cannot read ${target}: ${problem.message}`)));
       if (text === undefined) return undefined;
-      const { apiKey, openaiApiKey, openrouterApiKey } = yield* Schema.decodeUnknownEffect(
-        SavedCredentialsJson,
-      )(text).pipe(
-        Effect.mapError(() =>
-          refused(
-            `${target} does not hold keys as \`adhere login\` saves them. Fix it, or delete it and run \`adhere login\` again.`,
+      const { apiKey, openaiApiKey, openrouterApiKey, basetenApiKey } =
+        yield* Schema.decodeUnknownEffect(SavedCredentialsJson)(text).pipe(
+          Effect.mapError(() =>
+            refused(
+              `${target} does not hold keys as \`adhere login\` saves them. Fix it, or delete it and run \`adhere login\` again.`,
+            ),
           ),
-        ),
-      );
+        );
       return {
         ...(apiKey === undefined ? {} : { typesafe: apiKey }),
         ...(openaiApiKey === undefined ? {} : { openai: openaiApiKey }),
         ...(openrouterApiKey === undefined ? {} : { openrouter: openrouterApiKey }),
+        ...(basetenApiKey === undefined ? {} : { baseten: basetenApiKey }),
       } satisfies Saved;
     });
 
@@ -154,13 +162,15 @@ export const CredentialsLive = Layer.effect(Credentials)(
           ...(saved.typesafe === undefined ? {} : { apiKey: saved.typesafe }),
           ...(saved.openai === undefined ? {} : { openaiApiKey: saved.openai }),
           ...(saved.openrouter === undefined ? {} : { openrouterApiKey: saved.openrouter }),
+          ...(saved.baseten === undefined ? {} : { basetenApiKey: saved.baseten }),
         }),
       ).pipe(Effect.orDie);
       yield* Effect.gen(function* () {
         if (
           saved.typesafe === undefined &&
           saved.openai === undefined &&
-          saved.openrouter === undefined
+          saved.openrouter === undefined &&
+          saved.baseten === undefined
         ) {
           return yield* fs.remove(target, { force: true });
         }

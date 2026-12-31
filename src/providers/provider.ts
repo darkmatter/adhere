@@ -54,9 +54,9 @@ export interface Answered extends Schema.Schema.Type<typeof Answered> {}
 
 /**
  * The keys `adhere login` saves, in the order it offers them: TypeSafe AI's,
- * for Jev, OpenAI's, and OpenRouter's.
+ * for Jev, OpenAI's, OpenRouter's, and Baseten's, for tuning a model.
  */
-export const SAVED_KEYS = ["typesafe", "openai", "openrouter"] as const;
+export const SAVED_KEYS = ["typesafe", "openai", "openrouter", "baseten"] as const;
 export type SavedKey = (typeof SAVED_KEYS)[number];
 
 /**

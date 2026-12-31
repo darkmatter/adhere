@@ -197,6 +197,44 @@ describe("credentials", () => {
     expect(memory.files.get(FILE)?.text).toBe(both);
   });
 
+  it("keeps the Baseten key alone or beside the others, last, prefers BASETEN_API_KEY, and deletes only the one asked", async () => {
+    const env = { XDG_CONFIG_HOME: "/config" };
+    const basetenKey = Effect.gen(function* () {
+      return Redacted.value(yield* (yield* Credentials).key("baseten"));
+    });
+    const save = Effect.gen(function* () {
+      const credentials = yield* Credentials;
+      yield* credentials.save("baseten", Redacted.make("bt-saved"));
+      return yield* credentials.saved;
+    });
+    const alone = memoryFiles();
+    expect((await run(env, alone.layer, Effect.flip(basetenKey))).message).toBe(
+      "No Baseten API key. Run `adhere login` to save one, or set BASETEN_API_KEY.",
+    );
+    expect(await run(env, alone.layer, save)).toEqual(["baseten"]);
+    expect(alone.files.get(FILE)).toEqual({ text: '{"basetenApiKey":"bt-saved"}\n', mode: 0o600 });
+
+    const memory = memoryFiles(SAVED);
+    expect((await run(env, memory.layer, Effect.flip(basetenKey))).message).toBe(
+      `${FILE} holds no Baseten API key. Run \`adhere login\` to save one.`,
+    );
+    expect(await run(env, memory.layer, save)).toEqual(["typesafe", "baseten"]);
+    expect(memory.files.get(FILE)).toEqual({
+      text: '{"apiKey":"tsk_saved","basetenApiKey":"bt-saved"}\n',
+      mode: 0o600,
+    });
+    expect(await run(env, memory.layer, basetenKey)).toBe("bt-saved");
+    expect(await run({ ...env, BASETEN_API_KEY: "bt-env" }, memory.layer, basetenKey)).toBe(
+      "bt-env",
+    );
+    const removed = Effect.gen(function* () {
+      return yield* (yield* Credentials).remove("baseten");
+    });
+    expect(await run(env, memory.layer, removed)).toBe(true);
+    expect(memory.files.get(FILE)?.text).toBe('{"apiKey":"tsk_saved"}\n');
+    expect(await run(env, memory.layer, apiKey)).toBe("tsk_saved");
+  });
+
   it("says which keys are saved, TypeSafe AI's first, and none without a file", async () => {
     const env = { XDG_CONFIG_HOME: "/config" };
     const saved = Effect.gen(function* () {

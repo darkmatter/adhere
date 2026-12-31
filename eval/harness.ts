@@ -247,6 +247,7 @@ export const askJev = Effect.fn("eval.askJev")(function* (
     typesafe: yield* Effect.cached(credentials.key("typesafe")),
     openai: yield* Effect.cached(credentials.key("openai")),
     openrouter: yield* Effect.cached(credentials.key("openrouter")),
+    baseten: yield* Effect.cached(credentials.key("baseten")),
   };
   /** One request's answers from the arm's provider, or Jev's for the request's model, as adhere asks it. */
   const ask = (body: Body<SystemOneQuestion>, provider: Provider = jev({ model: body.model })) =>

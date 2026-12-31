@@ -2,7 +2,7 @@
 title: "Generate high-impact rules"
 ---
 
-import RuleWalkthrough from "../../components/RuleWalkthrough.astro";
+import Walkthrough from "../../components/Walkthrough.astro";
 
 `adhere rules create` is the command you'll use the most, and what makes adhere produce
 effective rules that actually make a difference.
@@ -13,7 +13,16 @@ in order to build the highest quality rules possible. We've done a lot of testin
 the wording of the rule itself almost entirely determines the results you'll get out
 of them.
 
-<RuleWalkthrough />
+<Walkthrough
+  cast="/adhere/adhere-rules-create.cast"
+  steps={[
+    { at: 0, title: "Describe the rule" },
+    { at: 46.3, title: "Judge real code" },
+    { at: 73.1, title: "Trial the draft" },
+    { at: 88.3, title: "Review the findings" },
+    { at: 99.7, title: "Revise and push" },
+  ]}
+/>
 
 ## How a run goes
 

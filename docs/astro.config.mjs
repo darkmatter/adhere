@@ -62,7 +62,7 @@ export default defineConfig({
         { label: "Validate & improve rules", items: ["validating-rules", "live-evals"] },
         {
           label: "Advanced features",
-          items: ["state-hooks", "providers", "comments-and-suppressions"],
+          items: ["state-hooks", "providers", "comments-and-suppressions", "tune-a-model"],
         },
         { label: "Agent skills", slug: "agent-skills" },
         {

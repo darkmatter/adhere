@@ -245,6 +245,9 @@ adhere transcripts import
 adhere transcripts import --agent claude
 ```
 
+The prompts in this history can also train a model to follow your rules:
+see [Tune a model on your rules](/adhere/tune-a-model/).
+
 ## Settings
 
 ```ts
