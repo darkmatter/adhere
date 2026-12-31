@@ -40,22 +40,22 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "effect": "4.2.2",
+    "effect": "4.2.3",
     "mdast-util-from-markdown": "^2.1.0"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-bun": "4.2.3",
     "@types/bun": "^1.4.2",
     "@types/node": "^26.0.0",
-    "release-it": "^21.1.0",
+    "release-it": "^21.3.0",
     "typescript": "7.1.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
-    "vite-plus": "1.6.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
     "vitest": "5.1.2"
   },
   "overrides": {
-    "@effect/platform-node-shared": "4.2.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
+    "@effect/platform-node-shared": "4.2.3",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vitest": "5.1.2"
   },
   "devEngines": {
@@ -71,7 +71,7 @@
     }
   },
   "release-it": {
-    "$schema": "https://unpkg.com/release-it@21.1.0/schema/release-it.json",
+    "$schema": "https://unpkg.com/release-it@21.3.0/schema/release-it.json",
     "git": {
       "commitMessage": "chore: release v${version}",
       "requireBranch": "main",
