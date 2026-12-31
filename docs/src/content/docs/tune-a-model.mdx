@@ -43,7 +43,9 @@ training passes much faster than it runs.
    model, toward the answers with higher rewards.
 
 The result is a tuned model that you can ask with `adhere loops ask` and
-measure against the untuned model with `adhere loops compare`.
+measure against the untuned model with `adhere loops compare`. If you already
+have a tuned model, both also work with one that runs on your own Mac: see
+[Run a tuned model on oMLX](/adhere/tuned-model-on-omlx/).
 
 Expect a small gain. In our test project, a default run gave about a tenth to
 a sixth fewer findings, with answers that were still sound. Longer runs gave
@@ -77,8 +79,8 @@ asks before it sends anything. Answer no, and nothing is sent.
 
 `adhere loops` is in adhere releases after 0.27.0. To install or update
 adhere, see [Install](/adhere/install/). To check your build, run
-`adhere loops --help`: a build that has the feature lists the `train`, `ask`,
-`compare` and `score` subcommands. `score` scores one answer the way training
+`adhere loops --help`: a build that has the feature lists the `train`, `use`,
+`ask`, `compare` and `score` subcommands. `score` scores one answer the way training
 rewards it. An older build prints adhere's general help instead.
 
 You need:
@@ -291,8 +293,9 @@ and train exits with an error, exit code 1. For the second cause, the error
 means that your rules do not tell the model's answers apart. Ctrl-C saves no
 adapter either.
 
-The record is in the project's transcript history folder, under `loops/`.
-A project keeps one adapter: training again replaces it.
+The record, `tuned.json`, is in the project's transcript history folder, under
+`loops/`. It holds the held-out prompts too. A project has one tuned model:
+training again replaces it, and so does `adhere loops use`.
 
 ## Ask the tuned model
 
@@ -328,7 +331,9 @@ adhere loops compare
 
 Both models, the one before tuning and your adapter, answer every held-out
 prompt. Training never saw these prompts. Each answer is scored the way
-training scored it, with the same rules and presets. When the adapter was
+training scores one, with the presets it was trained with and the rules and
+config the project has now. If those changed since, the table measures the
+adapter against rules it was not trained on. When the adapter was
 trained with `--type transcript`, the held-out prompts are sent to the rule
 judge too.
 
@@ -588,24 +593,26 @@ checkpoint. These are three runs of one project: yours can differ.
 
 adhere deactivates every run and sampler it started before a command ends.
 While they are active it keeps a record of them, `active.json`, in the
-project's `loops` folder, beside the adapter's record. It deletes the record
-once all of them are confirmed inactive.
+project's `loops` folder, beside `tuned.json`. It deletes `active.json` once
+all of them are confirmed inactive.
 
 - **When you press Ctrl-C.** The command still deactivates what it started
   before it exits, so wait for it: it is stopping what bills. It can no longer
   confirm that this worked, and says so. The next `adhere loops` command in
-  the project deactivates what the record lists again, to make sure.
+  the project that uses Baseten deactivates what the record lists again, to
+  make sure.
 - **When a command is killed or fails to deactivate something.** It says that
   a run or sampler may still be active and billing, and names the record's
-  file. The next `adhere loops` command in the project deactivates what the
-  file lists before it does its own work.
+  file. The next `adhere loops` command in the project that uses Baseten
+  deactivates what the file lists before it does its own work. A command that
+  asks a [model on oMLX](/adhere/tuned-model-on-omlx/) does not.
 - **When a left-over cannot be deactivated.** This happens, for example, when
   you deleted the run in the Baseten dashboard. Every `adhere loops` command
-  in the project then fails, keeps the file and prints the warning again.
+  in the project that uses Baseten then fails, keeps the file and prints the warning again.
   Check in Baseten that none of the runs and samplers the file lists is
   active, then delete the file. The commands work again.
-- **One command at a time.** While an `adhere loops` command runs in a
-  project, a second one there is refused. adhere knows the first by the
+- **One command at a time.** While an `adhere loops` command uses Baseten in
+  a project, a second one that does is refused. adhere knows the first by the
   process id in the record. After a reboot, another program can have that id.
   The message covers this: if the process is not an `adhere loops` command,
   deactivate the runs and samplers the file lists at Baseten, then delete the
@@ -618,8 +625,8 @@ What stays at Baseten:
   [checkpoint expiry](https://docs.baseten.co/loops/checkpoint-expiry) policy.
   After your adapter expires, train again.
 
-To remove the adapter's record from your machine, delete the `loops` folder
-that holds the file `adhere loops train` printed. To remove the Baseten key,
+To remove the adapter's record from your machine, with its held-out prompts,
+delete the `loops` folder that holds the file `adhere loops train` printed. To remove the Baseten key,
 run `adhere logout`.
 
 Every flag is in the [command reference](/adhere/reference/commands/).

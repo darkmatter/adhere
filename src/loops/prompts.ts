@@ -6,6 +6,10 @@ import { Effect, Schema } from "effect";
 export const Prompt = Schema.Struct({ id: Schema.String, text: Schema.String });
 export interface Prompt extends Schema.Schema.Type<typeof Prompt> {}
 
+/** What every answer is asked under, in training and after it: a one-shot answer has no tools. */
+export const SYSTEM =
+  "You are a coding assistant without tools or repository access. Answer with complete code in fenced code blocks that name their language.";
+
 /** Shorter prompts, such as "yes" or "continue", ask for no code a rule could judge. */
 export const MIN_PROMPT_LENGTH = 40;
 

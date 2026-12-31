@@ -9,6 +9,7 @@ import {
   Credentials,
   CredentialsLive,
   CredentialsUnavailable,
+  KEY_NAMES,
   KEYS,
 } from "#services/Credentials.ts";
 import { JevLive } from "#services/Jev.http.ts";
@@ -66,12 +67,12 @@ import {
   rulePath,
 } from "#install.ts";
 import { renderInstructions } from "#instructions.ts";
-import { askAdapter, compareAdapters, type Totals } from "#loops/sample.ts";
+import { askTuned, compareModels, type Totals } from "#loops/sample.ts";
 import { ScoreRequest, scoreAnswer, scoreLayer } from "#loops/score.ts";
 import { trainAdapter } from "#loops/train.ts";
+import { recordServed } from "#loops/use.ts";
 import { formatLinterCheck, tallyProjectRules } from "#mechanical.ts";
 import { type PresetName, presetNames } from "#presets.ts";
-import { SAVED_KEYS } from "#providers/provider.ts";
 import {
   ReadmeUnavailable,
   standardsRepoOf,
@@ -103,6 +104,7 @@ import {
   Terminal,
 } from "effect";
 import { Argument, CliError, Command, Flag, Prompt } from "effect/cli";
+import { FetchHttpClient } from "effect/http";
 // A Bun text import (https://bun.sh/docs/bundler/loaders#text): the file's
 // contents become a string at bundle time, so the compiled binary carries the
 // skill without an --asset flag. `skills/` sits beside `src/`, outside the `#`
@@ -918,9 +920,9 @@ const readApiKey = Effect.fn("login.readApiKey")(function* (label: string) {
 
 /**
  * `adhere login`: save an API key, so a run needs no TYPESAFE_API_KEY,
- * OPENAI_API_KEY, OPENROUTER_API_KEY, or BASETEN_API_KEY. A terminal is asked which key, with
- * TypeSafe AI's first, so Enter picks it. Piped input can answer no
- * question, so the key it carries is TypeSafe AI's.
+ * OPENAI_API_KEY, OPENROUTER_API_KEY, BASETEN_API_KEY, or OMLX_API_KEY. A
+ * terminal is asked which key, with TypeSafe AI's first, so Enter picks it.
+ * Piped input can answer no question, so the key it carries is TypeSafe AI's.
  */
 export const loginCommand = Command.make("login", {}, () =>
   Effect.gen(function* () {
@@ -929,7 +931,7 @@ export const loginCommand = Command.make("login", {}, () =>
       ? yield* Prompt.run(
           Prompt.Select({
             message: "Which API key do you want to add?",
-            choices: SAVED_KEYS.map((key) => ({ title: KEYS[key].label, value: key })),
+            choices: KEY_NAMES.map((key) => ({ title: KEYS[key].label, value: key })),
           }),
         )
       : "typesafe";
@@ -940,7 +942,7 @@ export const loginCommand = Command.make("login", {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, OpenAI's or OpenRouter's, for the openai and openrouter providers, or Baseten's, for adhere loops. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
+    "Save an API key in ~/.config/adhere ($XDG_CONFIG_HOME/adhere when set), readable only by you, so lint runs without the key in the environment. Asks which key to add: TypeSafe AI's, for Jev, OpenAI's or OpenRouter's, for the openai and openrouter providers, or Baseten's or oMLX's, for adhere loops. Then prompts for the key. Without a terminal, reads a TypeSafe AI API key from stdin.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -975,7 +977,7 @@ export const logoutCommand = Command.make("logout", {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or BASETEN_API_KEY, when set, still applies.",
+    "Delete a saved API key, asking which when more than one is saved. TYPESAFE_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, BASETEN_API_KEY, or OMLX_API_KEY, when set, still applies.",
   ),
   Command.provide(CredentialsLive),
 );
@@ -1163,7 +1165,9 @@ const countFlag = (name: string, fallback: number, description: string, least = 
     Flag.withDescription(`${description} The default is ${fallback}.`),
   );
 
-/** `--max-usd`, which the trainer checks against its own token meter before every call. */
+const maxTokensFlag = countFlag("max-tokens", 1024, "The most tokens one answer may have.");
+
+/** `--max-usd`, which Baseten's script checks against its own token meter before every call. */
 const maxUsdFlag = (fallback: number, description: string) =>
   Flag.Finite("max-usd").pipe(
     Flag.filter(
@@ -1201,7 +1205,7 @@ const loopsTrainCommand = Command.make(
       8,
       "How many answers a step samples for each prompt. An answer is rewarded against the others to its prompt.",
     ),
-    maxTokens: countFlag("max-tokens", 1024, "The most tokens one answer may have."),
+    maxTokens: maxTokensFlag,
     maxSeqLen: countFlag(
       "max-seq-len",
       8192,
@@ -1238,15 +1242,15 @@ const loopsTrainCommand = Command.make(
   },
   (input) =>
     Effect.gen(function* () {
-      const { adapter, file, trained, heldOut, limited } = yield* trainAdapter(input);
+      const { models, file, trained, heldOut, limited } = yield* trainAdapter(input);
       // One write, as lint's report is.
       yield* Console.log(
         [
-          `Adapter: ${adapter.adapter}`,
+          `Adapter: ${models.tuned}`,
           `Recorded in: ${file}`,
           `Prompts: ${trained} trained on, ${heldOut} held out`,
-          `Steps: ${adapter.steps} of ${input.steps}`,
-          `Metered spend: $${adapter.spentUsd.toFixed(2)}`,
+          `Steps: ${models.steps} of ${input.steps}`,
+          `Metered spend: $${models.spentUsd.toFixed(2)}`,
           ...(limited ? [`The spend limit, --max-usd ${input.maxUsd}, ended training early.`] : []),
         ].join("\n"),
       );
@@ -1258,7 +1262,59 @@ const loopsTrainCommand = Command.make(
   Command.provide((input) => Layer.merge(scoreLayer(input.presets), CredentialsLive)),
 );
 
-/** `adhere loops ask [prompt]`: one answer from the tuned adapter, and nothing else on stdout. */
+/** Where an oMLX server listens unless it is told otherwise. */
+const DEFAULT_OMLX_URL = "http://127.0.0.1:8000/v1";
+
+/** `adhere loops use`: point `ask` and `compare` at two models an oMLX server serves. */
+const loopsUseCommand = Command.make(
+  "use",
+  {
+    base: Flag.String("base").pipe(
+      Flag.withDescription("The model before tuning, by the id the server lists it under."),
+    ),
+    tuned: Flag.String("tuned").pipe(
+      Flag.withDescription(
+        "The tuned model, by the id the server lists it under. oMLX lists a LoRA adapter's profile as <model>:<profile>.",
+      ),
+    ),
+    url: Flag.String("url").pipe(
+      Flag.withDefault(DEFAULT_OMLX_URL),
+      Flag.withDescription(
+        `The server's OpenAI-compatible address, which ends in /v1. The default is ${DEFAULT_OMLX_URL}.`,
+      ),
+    ),
+    presets: preset,
+    type: answerType,
+    maxTokens: maxTokensFlag,
+    heldOut: countFlag(
+      "held-out",
+      30,
+      "How many of the project's prompts adhere loops compare asks. The same prompts are always picked.",
+    ),
+  },
+  (input) =>
+    Effect.gen(function* () {
+      const { file, heldOut, replaced } = yield* recordServed(input);
+      yield* Console.log(
+        [
+          `Tuned model: ${input.tuned}`,
+          `Base model: ${input.base}`,
+          `Recorded in: ${file}`,
+          `Prompts: ${heldOut} held out, which adhere loops compare sends to ${input.url}`,
+          ...(Option.isSome(replaced) ? [`Replaced: ${replaced.value}`] : []),
+        ].join("\n"),
+      );
+    }),
+).pipe(
+  Command.withDescription(
+    "Make a model that your oMLX server serves this project's tuned model, so adhere loops ask and adhere loops compare send it their prompts instead of Baseten. oMLX does not train: bring a LoRA adapter you have, or any two models you want to compare. Checks that the server serves both models and that the rule judge can score an answer, and sends the server no prompt. Replaces the tuned model the project had, one from adhere loops train included. A server that asks for a key gets the oMLX API key from adhere login or OMLX_API_KEY. Prints both models, the file they are recorded in, and how many held-out prompts adhere loops compare will send to the server.",
+  ),
+  Command.provide((input) =>
+    Layer.mergeAll(scoreLayer(input.presets), CredentialsLive, FetchHttpClient.layer),
+  ),
+);
+
+/** `adhere loops ask [prompt]`: one answer from the tuned model, and nothing else on stdout. */
 const loopsAskCommand = Command.make(
   "ask",
   {
@@ -1284,13 +1340,13 @@ const loopsAskCommand = Command.make(
       if (asked.length === 0) {
         return yield* CliError.UserError.make({ cause: "The prompt is empty." });
       }
-      yield* Console.log(yield* askAdapter(asked));
+      yield* Console.log(yield* askTuned(asked));
     }),
 ).pipe(
   Command.withDescription(
-    "Ask the adapter that adhere loops train saved for this project one prompt, given as the argument or on stdin, and print its answer alone on stdout. The prompt is sent to Baseten. Needs the Baseten API key and uv on PATH.",
+    "Ask this project's tuned model one prompt, given as the argument or on stdin, and print its answer alone on stdout. The prompt is sent to where the model runs: Baseten for an adapter that adhere loops train saved, which needs the Baseten API key and uv on PATH, or the oMLX server that adhere loops use named.",
   ),
-  Command.provide(CredentialsLive),
+  Command.provide(Layer.merge(CredentialsLive, FetchHttpClient.layer)),
 );
 
 /** The columns of `adhere loops compare`'s table: each title, and the total under it. */
@@ -1311,14 +1367,14 @@ const compareRow = (
     ...COMPARE_COLUMNS.map((column) => cell(column).padStart(column[0].length)),
   ].join("  ");
 
-/** `adhere loops compare`: the untuned model against the tuned adapter, on the held-out prompts. */
+/** `adhere loops compare`: the untuned model against the tuned one, on the held-out prompts. */
 const loopsCompareCommand = Command.make(
   "compare",
   {
     samples: countFlag("samples", 3, "How many answers each model gives to each held-out prompt."),
     maxUsd: maxUsdFlag(
       2,
-      "Refuse the comparison, before any answer, when it could cost more than this many US dollars, by adhere's count of tokens at your Baseten workspace's prices.",
+      "Refuse the comparison, before any answer, when it could cost more than this many US dollars, by adhere's count of tokens at your Baseten workspace's prices. Models on an oMLX server cost nothing.",
     ),
     json: Flag.Boolean("json").pipe(
       Flag.withDefault(false),
@@ -1329,7 +1385,7 @@ const loopsCompareCommand = Command.make(
   },
   ({ json, ...options }) =>
     Effect.gen(function* () {
-      const comparison = yield* compareAdapters(options);
+      const comparison = yield* compareModels(options);
       // A row for each model, then what a reader checks first.
       yield* Console.log(
         json
@@ -1345,9 +1401,9 @@ const loopsCompareCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Compare the model before tuning with the adapter that adhere loops train saved, on the prompts train held out. Both answer every held-out prompt, each answer is scored the way training scored it, and a table shows per model the answers, the answers the judge could not score, the findings in total, the answers with code and the lines of code, then whether every tuned answer contains code and the metered spend. The held-out prompts and the answers are sent to Baseten, and the answers to the rule judge. When the adapter was trained with --type transcript, the held-out prompts are sent to the rule judge too. Exits 0 when the comparison completed.",
+    "Compare the model before tuning with this project's tuned model, on the held-out prompts. Both answer every held-out prompt, each answer is scored the way training scores one, with the rules as they are now, and a table shows per model the answers, the answers the judge could not score, the findings in total, the answers with code and the lines of code, then whether every tuned answer contains code and the metered spend. The held-out prompts are sent to where the models run, Baseten or your oMLX server, and the answers to the rule judge. When the tuned model was recorded with --type transcript, the held-out prompts are sent to the rule judge too. Exits 0 when the comparison completed.",
   ),
-  Command.provide(CredentialsLive),
+  Command.provide(Layer.merge(CredentialsLive, FetchHttpClient.layer)),
 );
 
 const ScoreRequestJson = Schema.fromJsonString(ScoreRequest);
@@ -1381,10 +1437,11 @@ const loopsScoreCommand = Command.make("score", { presets: preset, type: answerT
 
 export const loopsCommand = Command.make("loops").pipe(
   Command.withDescription(
-    "Tune a Baseten-hosted model on this project's prompts with Baseten Loops, rewarding answers that break fewer of your rules.",
+    "Tune a Baseten-hosted model on this project's prompts with Baseten Loops, rewarding answers that break fewer of your rules, and measure a tuned model at Baseten or on your own oMLX server.",
   ),
   Command.withSubcommands([
     loopsTrainCommand,
+    loopsUseCommand,
     loopsAskCommand,
     loopsCompareCommand,
     loopsScoreCommand,

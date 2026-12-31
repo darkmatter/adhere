@@ -1,17 +1,15 @@
 import { type RuleType } from "#config.ts";
-import { capturedPrompts, MIN_PROMPT_LENGTH, splitPrompts } from "#loops/prompts.ts";
-import { LoopsUnavailable, requireUv, scoreArgv } from "#loops/runner.ts";
+import type { BasetenModels } from "#loops/baseten/answers.ts";
+import { requireBaseten, runJob } from "#loops/baseten/jobs.ts";
+import { scoreArgv } from "#loops/baseten/runner.ts";
+import { capturedPrompts, MIN_PROMPT_LENGTH, splitPrompts, SYSTEM } from "#loops/prompts.ts";
 import { probeScoring } from "#loops/score.ts";
-import { type Adapter, runJob, saveAdapter } from "#loops/state.ts";
+import { saveTuned } from "#loops/tuned.ts";
+import { LoopsUnavailable } from "#loops/unavailable.ts";
 import { type PresetName } from "#presets.ts";
-import { Credentials } from "#services/Credentials.ts";
 import { projectStore } from "#workflows/transcript-runs.ts";
 import { Effect, Path, Runtime, Schema, Stdio, Stream, Terminal } from "effect";
 import { Prompt } from "effect/cli";
-
-/** What every answer is asked under, in training and after it: a one-shot answer has no tools. */
-const SYSTEM =
-  "You are a coding assistant without tools or repository access. Answer with complete code in fenced code blocks that name their language.";
 
 /** What `adhere loops train` was asked for. The command owns the defaults. */
 export interface TrainOptions {
@@ -38,8 +36,8 @@ export interface TrainOptions {
 }
 
 export interface TrainResult {
-  readonly adapter: Adapter;
-  /** Where the adapter's record was saved. */
+  readonly models: BasetenModels;
+  /** Where the tuned model is recorded. */
   readonly file: string;
   /** Prompts trained on. */
   readonly trained: number;
@@ -62,10 +60,10 @@ const toStderr = (text: string) =>
 const usd = (amount: number): string => `$${amount.toFixed(2)}`;
 
 /**
- * Tunes an adapter on this project's prompts and saves it for `ask` and
- * `compare`. Nothing is sent or paid for before the question is answered:
- * the checks before it are local, and the one that asks the rule judge
- * comes after it.
+ * Tunes an adapter on this project's prompts at Baseten, the one host that
+ * trains, and records it for `ask` and `compare`. Nothing is sent or paid for
+ * before the question is answered: the checks before it are local, and the one
+ * that asks the rule judge comes after it.
  */
 export const trainAdapter = Effect.fn("loops.train")(function* (options: TrainOptions) {
   const root = (yield* Path.Path).resolve();
@@ -77,8 +75,7 @@ export const trainAdapter = Effect.fn("loops.train")(function* (options: TrainOp
       message: `This project's transcript history holds ${prompts.length} different prompt${prompts.length === 1 ? "" : "s"} of at least ${MIN_PROMPT_LENGTH} characters, and training needs at least ${options.heldOut + 1}: ${options.heldOut} held out and one to train on. Run \`adhere transcripts import\` to copy past agent sessions into history, or lower --held-out.`,
     });
   }
-  const key = yield* (yield* Credentials).key("baseten");
-  yield* requireUv;
+  yield* requireBaseten;
 
   if (!options.yes) {
     // A transcript's judge reads the prompt as the context of each answer; code is judged alone.
@@ -108,27 +105,23 @@ export const trainAdapter = Effect.fn("loops.train")(function* (options: TrainOp
   let runId = "";
   let limited = false;
   let saved: TrainResult | undefined;
-  yield* runJob(
-    store,
-    (cleanup) => ({
-      mode: "train",
-      cwd: root,
-      model: options.model,
-      system: SYSTEM,
-      prompts: split.train,
-      steps: options.steps,
-      batch: options.batch,
-      groupSize: options.groupSize,
-      maxTokens: options.maxTokens,
-      maxSeqLen: options.maxSeqLen,
-      learningRate: options.learningRate,
-      rank: options.rank,
-      maxUsd: options.maxUsd,
-      score: scoreArgv(options.type, options.presets),
-      cleanup,
-    }),
-    key,
-  ).pipe(
+  yield* runJob((cleanup) => ({
+    mode: "train",
+    cwd: root,
+    model: options.model,
+    system: SYSTEM,
+    prompts: split.train,
+    steps: options.steps,
+    batch: options.batch,
+    groupSize: options.groupSize,
+    maxTokens: options.maxTokens,
+    maxSeqLen: options.maxSeqLen,
+    learningRate: options.learningRate,
+    rank: options.rank,
+    maxUsd: options.maxUsd,
+    score: scoreArgv(options.type, options.presets),
+    cleanup,
+  })).pipe(
     Stream.runForEach((event) =>
       Effect.gen(function* () {
         switch (event.event) {
@@ -147,22 +140,26 @@ export const trainAdapter = Effect.fn("loops.train")(function* (options: TrainOp
           case "result": {
             // Saved as soon as it exists: a failure while stopping the run must not lose a paid adapter.
             if (event.adapter === undefined || event.steps === undefined) return;
-            const adapter: Adapter = {
+            const models: BasetenModels = {
+              _tag: "baseten",
+              base: options.model,
+              tuned: event.adapter,
               runId,
-              baseModel: options.model,
-              adapter: event.adapter,
-              type: options.type,
-              presets: options.presets,
-              system: SYSTEM,
-              maxTokens: options.maxTokens,
               steps: event.steps,
               spentUsd: event.spentUsd,
-              createdAt: new Date().toISOString(),
               expiresAt: event.expiresAt ?? null,
             };
             saved = {
-              adapter,
-              file: yield* saveAdapter(store, adapter, split.heldOut),
+              models,
+              file: yield* saveTuned({
+                models,
+                type: options.type,
+                presets: options.presets,
+                system: SYSTEM,
+                maxTokens: options.maxTokens,
+                heldOut: split.heldOut,
+                createdAt: new Date().toISOString(),
+              }),
               trained: split.train.length,
               heldOut: split.heldOut.length,
               limited,

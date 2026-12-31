@@ -760,7 +760,7 @@
 [155.695, "o", "Step 6 of 8: 4 of 8 groups usable, 64 of 64 answers with code, mean reward 0.410, mean findings 1.72, $0.55 spent.\r\n"]
 [146.977, "o", "Step 7 of 8: 7 of 8 groups usable, 64 of 64 answers with code, mean reward 0.341, mean findings 2.27, $0.69 spent.\r\n"]
 [136.586, "o", "Step 8 of 8: 5 of 8 groups usable, 64 of 64 answers with code, mean reward 0.425, mean findings 1.56, $0.81 spent.\r\n"]
-[2.007, "o", "Adapter: bt://loops:q0pv5y3/sampler_weights/step-8\r\nRecorded in: /tmp/adhere-loops-acceptance/home/.local/share/adhere/transcripts/project-2d5c27b6d11d/loops/adapter.json\r\nPrompts: 58 trained on, 30 held out\r\nSteps: 8 of 8\r\nMetered spend: $0.81\r\n"]
+[2.007, "o", "Adapter: bt://loops:q0pv5y3/sampler_weights/step-8\r\nRecorded in: /tmp/adhere-loops-acceptance/home/.local/share/adhere/transcripts/project-2d5c27b6d11d/loops/tuned.json\r\nPrompts: 58 trained on, 30 held out\r\nSteps: 8 of 8\r\nMetered spend: $0.81\r\n"]
 [1.0, "o", "$ "]
 [0.938, "o", "a"]
 [0.034, "o", "d"]
